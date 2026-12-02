@@ -16,6 +16,7 @@ function isActiveHour() {
 // Game shape and the sport tile it belongs under.
 const LEAGUES = [
   { league: 'epl', sportKey: 'soccer', adapt: m => adaptStandardMatch(m, 'soccer', 'epl') },
+  { league: 'laliga', sportKey: 'soccer', adapt: m => adaptStandardMatch(m, 'soccer', 'laliga') },
   { league: 'mls', sportKey: 'soccer', adapt: m => adaptStandardMatch(m, 'soccer', 'mls') },
   { league: 'mlb', sportKey: 'mlb', adapt: m => adaptStandardMatch(m, 'mlb', 'mlb') },
   { league: 'nba', sportKey: 'nba', adapt: m => adaptStandardMatch(m, 'nba', 'nba') },
@@ -166,7 +167,7 @@ export function useLiveFeed() {
   const gamesBySport = useMemo(() => deriveGamesBySport(gamesByLeague), [gamesByLeague])
 
   // A sport counts as "still loading" until every league feeding it (soccer
-  // is two: epl + mls) has settled its "today" wave — otherwise a slow
+  // is three: epl + laliga + mls) has settled its "today" wave — otherwise a slow
   // league with a real live game would flash "No games today" the moment a
   // faster, unrelated league finishes first and flips the shared `loading`
   // flag off.

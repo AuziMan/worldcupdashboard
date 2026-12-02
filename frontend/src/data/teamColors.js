@@ -1,5 +1,5 @@
 // Curated brand accent color per team, keyed by the exact `name` the backend
-// returns for that team (football-data.org for wc/epl, ESPN for mls).
+// returns for that team (football-data.org for wc/epl/laliga, ESPN for mls).
 // Neither upstream provider supplies real kit colors, so these are hand-picked:
 // national teams use an iconic flag/brand color, clubs use their actual crest
 // color. Colors are deliberately kept saturated/dark enough to hold white
@@ -55,6 +55,28 @@ export const TEAM_COLORS = {
   Norway: '#14396B',
   Scotland: '#0065BD',
   'Curaçao': '#002B7F',
+
+  // La Liga
+  'Athletic Club': '#C8102E',
+  'Club Atlético de Madrid': '#CB3524',
+  'CA Osasuna': '#D91A21',
+  'RCD Espanyol de Barcelona': '#007FC8',
+  'FC Barcelona': '#A50044',
+  'Getafe CF': '#005999',
+  'Málaga CF': '#0066B3',
+  'Real Madrid CF': '#1a1a1a',
+  'Rayo Vallecano de Madrid': '#CE1126',
+  'Levante UD': '#B4003C',
+  'Real Betis Balompié': '#0BB363',
+  'Real Sociedad de Fútbol': '#0067B1',
+  'Villarreal CF': '#E5A800',
+  'Valencia CF': '#EE7F00',
+  'Deportivo Alavés': '#0761AF',
+  'Elche CF': '#05642C',
+  'RC Celta de Vigo': '#6CADDF',
+  'Sevilla FC': '#D4021D',
+  'RC Deportivo La Coruña': '#0B3C9C',
+  'Real Racing Club de Santander': '#00833E',
 
   // Premier League
   'Arsenal FC': '#EF0107',

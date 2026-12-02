@@ -3,7 +3,7 @@ export const SPORTS = {
     label: 'Soccer',
     detail: 'Live now',
     logo: 'https://upload.wikimedia.org/wikipedia/commons/d/d3/Soccerball.svg',
-    // EPL's accent — soccer bundles epl/mls/wc under one tile, and EPL is
+    // EPL's accent — soccer bundles epl/laliga/mls/wc under one tile, and EPL is
     // the default league (see App.jsx's LEAGUES.epl.accent).
     accent: '#2563eb',
   },

@@ -26,7 +26,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 # Leagues the app shows (wc is dormant until WC 2030 fixtures exist).
-LEAGUES = ["epl", "mls", "mlb", "nba", "nfl", "ncaaf", "ufc", "f1"]
+LEAGUES = ["epl", "laliga", "mls", "mlb", "nba", "nfl", "ncaaf", "ufc", "f1"]
 
 # What a first visit needs, in order of how soon it's seen: today's games for
 # every sport (first paint), then the next two days, then standings (Standings
