@@ -4,7 +4,7 @@ import { Button } from './ui/Button'
 import SpoilerToggle from './SpoilerToggle'
 import { Tooltip } from './ui/Tooltip'
 
-export default function Header({ league, lastFetched, onRefresh, loading, onHome }) {
+export default function Header({ league, lastFetched, isStale, onRefresh, loading, onHome }) {
   const formatted = lastFetched
     ? lastFetched.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     : null
@@ -23,7 +23,7 @@ export default function Header({ league, lastFetched, onRefresh, loading, onHome
         </div>
         <div className="header-actions">
           {formatted && (
-            <span className="last-updated" role="status"><i /> Updated {formatted}</span>
+            <span className={`last-updated${isStale ? ' last-updated--stale' : ''}`} role="status"><i /> {isStale ? 'Last updated' : 'Updated'} {formatted}</span>
           )}
           <Tooltip content="All sports">
             <Button variant="secondary" size="icon" onClick={onHome} aria-label="Go to all sports">

@@ -67,7 +67,7 @@ def wait_for_deploy(base: str, commit: str | None, timeout: float) -> bool:
 
 def warm(base: str, path: str, timeout: float):
     """One warm-up request, retried a couple of times. Returns (path, ok,
-    seconds). A 429 (the backend rate-limits per IP, 60/min) waits out its
+    seconds). A 429 (the backend rate-limits per IP, 300/min) waits out its
     Retry-After instead of burning the retries instantly."""
     start = time.monotonic()
     for attempt in range(3):

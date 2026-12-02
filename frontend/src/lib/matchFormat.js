@@ -2,6 +2,21 @@ export function isLiveStatus(status) {
   return status === 'IN_PLAY' || status === 'LIVE' || status === 'PAUSED'
 }
 
+// Longest a game of each league can plausibly stay "live" after its start time
+// (generous: delays, extra time/overtime, rain). A feed still reporting
+// IN_PLAY past this is stale or wrong, and "Live 1–0" for a game that ended
+// hours ago is worse than showing it as over, so such a game is treated as
+// finished. Backend caching has its own staleness ceiling (backend/cache.py);
+// this guards what the browser is still holding or what upstream never
+// updated.
+const MAX_LIVE_HOURS = { default: 4, mlb: 7, nfl: 6, ncaaf: 6 }
+
+export function effectiveStatus(match, leagueKey) {
+  if (!isLiveStatus(match.status)) return match.status
+  const hours = MAX_LIVE_HOURS[leagueKey] ?? MAX_LIVE_HOURS.default
+  return Date.now() - new Date(match.utcDate) > hours * 60 * 60000 ? 'FINISHED' : match.status
+}
+
 // football-data.org's free tier never reports a live match minute for
 // WC/EPL, so this approximates one from wall-clock time since kickoff —
 // reasonable only because soccer halves are a fixed ~45 minutes (unlike
@@ -27,4 +42,10 @@ export function formatStartingSoonTime(kickoff) {
   const diff = kickoff - Date.now()
   if (diff <= 0 || diff > 4 * 60 * 60000) return null
   return kickoff.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+}
+
+// The wall-clock estimate can't know about stoppage time, so past 90 it reads
+// "90+" rather than inventing a precise-looking 97'.
+export function formatEstimatedMinute(minute) {
+  return minute > 90 ? '90+' : String(minute)
 }

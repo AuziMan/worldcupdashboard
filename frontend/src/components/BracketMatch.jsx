@@ -1,3 +1,5 @@
+import { getTeamColor } from '@/lib/teamColors'
+
 function TeamRow({ team, score, isWinner }) {
   return (
     <div className={`bm-row ${isWinner ? 'bm-row--winner' : ''}`}>

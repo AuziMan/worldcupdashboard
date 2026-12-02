@@ -6,6 +6,7 @@ import BrandMark from './BrandMark'
 import LiveTicker from './LiveTicker'
 import LiveWheel from './LiveWheel'
 import SportGameRail from './SportGameRail'
+import StaleBanner from './StaleBanner'
 import { SPORTS } from '@/lib/sports'
 import { useSportOrder } from '@/hooks/useSportOrder'
 import { useLiveFeed } from '@/hooks/useLiveFeed'
@@ -14,7 +15,7 @@ import { Tooltip } from './ui/Tooltip'
 
 const SPORT_KEYS = Object.keys(SPORTS)
 
-function SportTile({ sportKey, sport, headline, index, count, reordering, onSelect, onMoveEarlier, onMoveLater }) {
+function SportTile({ sportKey, sport, headline, isLive, index, count, reordering, onSelect, onMoveEarlier, onMoveLater }) {
   const comingSoon = sport.detail === 'Coming soon'
 
   function activate() {
@@ -64,6 +65,7 @@ function SportTile({ sportKey, sport, headline, index, count, reordering, onSele
           </button>
         </div>
       )}
+      {isLive && <span className="sport-tile-live"><span className="live-dot" aria-hidden="true" />Live</span>}
       <img src={sport.logo} alt={`${sport.label} logo`} />
       <span className="sport-tile-name">{sport.label}</span>
       <span className="sport-tile-status">{headline || (comingSoon ? sport.detail : 'Loading…')}</span>
@@ -82,10 +84,10 @@ function SportTile({ sportKey, sport, headline, index, count, reordering, onSele
 export default function HomePage({ onSelectSport }) {
   const [reordering, setReordering] = useState(false)
   const { order, moveEarlier, moveLater } = useSportOrder(SPORT_KEYS)
-  const { games, gamesBySport, loadingSports, loading, error } = useLiveFeed()
+  const { games, gamesBySport, loadingSports, loading, error, lastFetched, isStale } = useLiveFeed()
 
   return (
-    <main className="welcome">
+    <main className={`welcome${isStale ? ' welcome--stale' : ''}`}>
       <header className="welcome-nav">
         <a className="welcome-brand" href="#home" aria-label="GAMEFOLD home">
           <BrandMark className="welcome-brand-mark" />
@@ -108,6 +110,8 @@ export default function HomePage({ onSelectSport }) {
       </header>
 
       <section className="welcome-content">
+        {isStale && <StaleBanner lastFetched={lastFetched} />}
+
         <LiveTicker order={order} gamesBySport={gamesBySport} loadingSports={loadingSports} onSelectSport={onSelectSport} loading={loading} />
 
         <LiveWheel games={selectWheelGames(games)} onSelectSport={onSelectSport} loading={loading} error={error} />
@@ -121,6 +125,7 @@ export default function HomePage({ onSelectSport }) {
               sportKey={key}
               sport={SPORTS[key]}
               headline={loadingSports.has(key) ? null : formatHeadline(selectFeatured(gamesBySport[key]))}
+              isLive={!loadingSports.has(key) && Boolean(selectFeatured(gamesBySport[key])?.isLive)}
               index={i}
               count={order.length}
               reordering={reordering}

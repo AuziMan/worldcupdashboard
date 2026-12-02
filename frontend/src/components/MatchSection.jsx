@@ -72,6 +72,15 @@ export default function MatchSection({ matches, onSelectMatch, showProgress = tr
   }), isFavMatch)
   const laterUpcoming = favoritesFirst(upcoming.filter(m => !startingSoon.includes(m)), isFavMatch)
 
+  // Postponed/cancelled games would otherwise match no list at all and just
+  // vanish. Keep them visible (labelled, with their original date) for a week
+  // past that date, and while it's still ahead.
+  const weekAgo = new Date(now - 7 * 24 * 60 * 60 * 1000)
+  const disrupted = all.filter(m =>
+    (m.status === 'POSTPONED' || m.status === 'CANCELLED') &&
+    new Date(m.utcDate) >= weekAgo && passesFilter(m)
+  )
+
   const allFinished = all.filter(m => m.status === 'FINISHED' && passesFilter(m)).reverse()
   const recentWindowStart = new Date(now - RECENT_WINDOW_DAYS * 24 * 60 * 60 * 1000)
   // "Live/Upcoming" tab only teases the last two weeks of results — the full
@@ -86,7 +95,7 @@ export default function MatchSection({ matches, onSelectMatch, showProgress = tr
   const upcomingByDate = groupByDate(laterUpcoming)
   const pastByDate = groupByDate(past)
 
-  const upcomingNoResults = query && live.length === 0 && upcoming.length === 0 && recent.length === 0
+  const upcomingNoResults = query && live.length === 0 && upcoming.length === 0 && recent.length === 0 && disrupted.length === 0
   const pastNoResults = query && past.length === 0
 
   return (
@@ -138,6 +147,15 @@ export default function MatchSection({ matches, onSelectMatch, showProgress = tr
               <h2 id="live-now-title" className="section-title section-title--live">Live Now <span className="sr-only">Updates every minute</span></h2>
               <div className="match-grid" aria-live="polite">
                 {live.map(m => <MatchCard key={m.id} match={m} onClick={() => onSelectMatch(m)} league={league} />)}
+              </div>
+            </section>
+          )}
+
+          {disrupted.length > 0 && (
+            <section aria-labelledby="disrupted-title">
+              <h2 id="disrupted-title" className="section-title">Postponed / Cancelled</h2>
+              <div className="match-grid">
+                {disrupted.map(m => <MatchCard key={m.id} match={m} onClick={() => onSelectMatch(m)} showProgress={false} league={league} />)}
               </div>
             </section>
           )}
