@@ -1,15 +1,12 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { isTabVisible } from '@/lib/polling'
+import { useRefetchOnVisible } from './useRefetchOnVisible'
+import { useStale } from './useStale'
+import { effectiveStatus } from '@/lib/matchFormat'
 import { loadMatchesStaged, upsertMatches, FULL_STAGES, POLL_STAGES } from '@/lib/stagedMatches'
 
 const INTERVAL_DEFAULT = 60 * 1000  // 60 seconds
 const INTERVAL_LIVE = 60 * 1000    // 60 seconds during live games
-const ACTIVE_START_HOUR = 9
-const ACTIVE_END_HOUR = 21
-
-function isActiveHour() {
-  const hour = new Date().getHours()
-  return hour >= ACTIVE_START_HOUR && hour < ACTIVE_END_HOUR
-}
 
 function hasLiveMatches(matchData) {
   return matchData?.matches?.some(
@@ -57,6 +54,9 @@ export function useLeagueData(league) {
   const [status, setStatus] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  // Standings failing must not blank the match list (and vice versa), so
+  // each gets its own error.
+  const [standingsError, setStandingsError] = useState(null)
   const [lastFetched, setLastFetched] = useState(null)
   const intervalRef = useRef(null)
   // Bumped on every league switch so a staged load for the old league that's
@@ -82,8 +82,9 @@ export function useLeagueData(league) {
         if (!isCurrent()) return
         setStandings(standingData)
         setStatus(statusData)
+        setStandingsError(null)
       })
-      .catch(err => { if (isCurrent()) setError(err.message) })
+      .catch(err => { if (isCurrent()) setStandingsError(err.message) })
 
     try {
       const full = showLoading || !fullyLoadedRef.current
@@ -92,8 +93,13 @@ export function useLeagueData(league) {
         league,
         data => {
           if (!isCurrent()) return
-          setMatches(prev => mergeMatches(prev, upsertMatches(prev, data)))
-          setLastFetched(new Date())
+          // A game still "live" hours past any plausible length is stale
+          // upstream data — don't present it as live (lib/matchFormat.js).
+          const guarded = { ...data, matches: data.matches.map(m => ({ ...m, status: effectiveStatus(m, league) })) }
+          setMatches(prev => mergeMatches(prev, upsertMatches(prev, guarded)))
+          // A backend response flagged `stale` is its last good copy after an
+          // upstream failure — not fresh, so don't advance "last updated".
+          if (!data.stale) setLastFetched(new Date())
           setLoading(false)
         },
         full ? FULL_STAGES : POLL_STAGES
@@ -109,6 +115,7 @@ export function useLeagueData(league) {
     }
   }, [league])
 
+  const isStale = useStale(lastFetched)
   const isLiveMode = useMemo(() => hasLiveMatches(matches), [matches])
 
   // Restart interval whenever live mode changes so cadence updates immediately
@@ -116,7 +123,7 @@ export function useLeagueData(league) {
     if (intervalRef.current) clearInterval(intervalRef.current)
     const interval = isLiveMode ? INTERVAL_LIVE : INTERVAL_DEFAULT
     intervalRef.current = setInterval(() => {
-      if (isActiveHour()) load(false)
+      if (isTabVisible()) load(false)
     }, interval)
     return () => clearInterval(intervalRef.current)
   }, [isLiveMode, load])
@@ -128,8 +135,11 @@ export function useLeagueData(league) {
     fullyLoadedRef.current = false
     setMatches(null)
     setStandings(null)
+    setStandingsError(null)
     load(true)
   }, [league, load])
 
-  return { matches, standings, status, loading, error, lastFetched, isLiveMode, refresh: () => load(true) }
+  useRefetchOnVisible(useCallback(() => load(false), [load]))
+
+  return { matches, standings, standingsError, status, loading, error, lastFetched, isStale, isLiveMode, refresh: () => load(true) }
 }

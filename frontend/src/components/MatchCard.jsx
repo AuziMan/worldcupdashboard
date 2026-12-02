@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import { getTeamColor } from '@/lib/teamColors'
-import { isLiveStatus, estimateSoccerMinute, formatStartingSoonTime } from '@/lib/matchFormat'
+import { effectiveStatus, isLiveStatus, estimateSoccerMinute, formatEstimatedMinute, formatStartingSoonTime } from '@/lib/matchFormat'
 import { useSpoilers } from '@/providers/SpoilerProvider'
 import FavoriteStar from './FavoriteStar'
 
@@ -37,13 +37,15 @@ function TeamSide({ team, isWinner, league }) {
 
 function MatchCard({ match, onClick, showProgress = true, league }) {
   const { isScoreHidden, revealMatch } = useSpoilers()
-  const { homeTeam, awayTeam, score, status, utcDate, stage, group, minute, period } = match
+  const { homeTeam, awayTeam, score, utcDate, stage, group, minute, period } = match
+  const status = effectiveStatus(match, league)
 
   const kickoff = new Date(utcDate)
   const isLive = isLiveStatus(status)
   const isSuspended = status === 'SUSPENDED'
   const isFinished = status === 'FINISHED' || status === 'AWARDED'
-  const isPending = !isLive && !isSuspended && !isFinished
+  const isDisrupted = status === 'POSTPONED' || status === 'CANCELLED'
+  const isPending = !isLive && !isSuspended && !isFinished && !isDisrupted
 
   const homeScore = isLive || isSuspended || isFinished ? score?.fullTime?.home : null
   const awayScore = isLive || isSuspended || isFinished ? score?.fullTime?.away : null
@@ -64,6 +66,8 @@ function MatchCard({ match, onClick, showProgress = true, league }) {
   const elapsedMinutes = isLive && !period
     ? (minute ?? estimateSoccerMinute(kickoff, status))
     : null
+  // No provider minute means the number is a wall-clock guess: say so.
+  const minuteIsEstimate = minute == null && status !== 'PAUSED'
   const progressPct = showProgress && (status === 'IN_PLAY' || status === 'LIVE') && elapsedMinutes != null
     ? Math.min((elapsedMinutes / 115) * 100, 100)
     : null
@@ -101,7 +105,7 @@ function MatchCard({ match, onClick, showProgress = true, league }) {
       <div className="match-meta">
         <span className={`match-status match-status--${status?.toLowerCase()}`}>{statusLabel}</span>
         {isLive && period && <span className="match-minute">{period}</span>}
-        {isLive && !period && elapsedMinutes != null && <span className="match-minute" aria-label={`${elapsedMinutes} minutes elapsed`}>{elapsedMinutes}′</span>}
+        {isLive && !period && elapsedMinutes != null && <span className="match-minute" aria-label={`${minuteIsEstimate ? 'about ' : ''}${elapsedMinutes} minutes elapsed`}>{minuteIsEstimate ? `~${formatEstimatedMinute(elapsedMinutes)}` : elapsedMinutes}′</span>}
         {group && <span className="match-group">{group.replace('GROUP_', 'Group ')}</span>}
       </div>
 
@@ -125,6 +129,8 @@ function MatchCard({ match, onClick, showProgress = true, league }) {
             ? <span className="match-score">{homeScore}<span className="match-score-sep"> – </span>{awayScore}</span>
             : scoreUnavailable
               ? <span className="match-score-unavailable">{isLive ? 'Active' : 'Score unavailable'}</span>
+              : isDisrupted
+                ? <span className="match-score-unavailable">Was {kickoff.toLocaleDateString([], { month: 'short', day: 'numeric' })}</span>
               : startingSoonTime
                 ? <span className="match-countdown">{startingSoonTime}</span>
                 : kickoff.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })

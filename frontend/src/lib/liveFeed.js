@@ -1,4 +1,4 @@
-import { isLiveStatus, estimateSoccerMinute } from './matchFormat'
+import { isLiveStatus, estimateSoccerMinute, effectiveStatus, formatEstimatedMinute } from './matchFormat'
 
 // Normalized shape every homepage component (ticker/wheel/rail/tile) reads,
 // regardless of which backend provider the game came from:
@@ -8,13 +8,18 @@ import { isLiveStatus, estimateSoccerMinute } from './matchFormat'
 // that's the only conditional renderers need (paired vs. single-entity).
 
 export function adaptStandardMatch(match, sportKey, leagueKey) {
-  const { id, utcDate, status, homeTeam, awayTeam, score, minute, period } = match
+  const { id, utcDate, homeTeam, awayTeam, score, minute, period } = match
+  const status = effectiveStatus(match, leagueKey)
   const kickoff = new Date(utcDate)
   const live = isLiveStatus(status)
   const homeScore = score?.fullTime?.home
   const awayScore = score?.fullTime?.away
   const hasScore = homeScore != null && awayScore != null
   const elapsed = live && !period ? (minute ?? estimateSoccerMinute(kickoff, status)) : null
+  // A real provider minute is shown as-is; the wall-clock guess is marked
+  // approximate (and halftime is exactly 45').
+  const approx = minute == null && status !== 'PAUSED'
+  const elapsedText = elapsed == null ? null : `${approx ? '~' : ''}${approx ? formatEstimatedMinute(elapsed) : elapsed}′`
 
   return {
     id: `${leagueKey}-${id}`,
@@ -28,7 +33,7 @@ export function adaptStandardMatch(match, sportKey, leagueKey) {
     imageLeft: homeTeam?.crest || null,
     imageRight: awayTeam?.crest || null,
     scoreText: live && hasScore ? `${homeScore}–${awayScore}` : null,
-    statusText: live ? (period || (elapsed != null ? `${elapsed}′` : null)) : null,
+    statusText: live ? (period || elapsedText) : null,
   }
 }
 

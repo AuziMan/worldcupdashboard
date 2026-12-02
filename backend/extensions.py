@@ -12,7 +12,11 @@ from config import REDIS_TOKEN, REDIS_URL
 
 limiter = Limiter(
     get_remote_address,
-    default_limits=["60 per minute"],
+    # Data routes are served from cache.py, and the expensive/abusable ones carry
+    # their own tighter limits. The homepage alone fires ~27 requests on load
+    # (9 leagues x 3 slices), so 60/min made ordinary navigation (home ->
+    # sport -> league switch) hit 429 — which the UI then showed as stale data.
+    default_limits=["300 per minute"],
     storage_uri="memory://",
 )
 

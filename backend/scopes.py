@@ -14,19 +14,27 @@ VALID_RANGES = {"today", "soon", "later", "past", "future"}
 
 SOON_DAYS = 2  # "soon" is days +1..+2
 
+# "today" reaches back one day (UTC) as well. Slices are cut on UTC dates, so
+# without this a game that kicked off at 23:30Z and is still running at 00:30Z
+# lands in "past" — which polling never refetches and the homepage never asks
+# for — and its live status/score freeze (or the game vanishes) mid-game. Any
+# overlap with the previous day's finished games is harmless: clients merge
+# matches by id. "past" starts one day earlier to stay disjoint.
+TODAY_LOOKBACK_DAYS = 1
+
 
 def day_bounds(scope: str, past: int, future: int) -> tuple[int, int]:
     """Inclusive (first_offset, last_offset) in days from today for `scope`,
     given how far back (`past`) and ahead (`future`) the provider's full
     window reaches. "all" is the whole window."""
     if scope == "today":
-        return 0, 0
+        return -min(TODAY_LOOKBACK_DAYS, past), 0
     if scope == "soon":
         return 1, min(SOON_DAYS, future)
     if scope == "later":
         return SOON_DAYS + 1, future
     if scope == "past":
-        return -past, -1
+        return -past, -(TODAY_LOOKBACK_DAYS + 1)
     if scope == "future":
         return 1, future
     return -past, future

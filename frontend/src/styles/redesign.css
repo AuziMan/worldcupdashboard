@@ -3023,3 +3023,67 @@ body.team-roster-active .app {
   box-shadow: none;
   transform: none;
 }
+
+/* Stale-data state (hooks/useStale.js): admit the data may be old, and stop
+   live badges/scores from reading as current. */
+.stale-banner {
+  margin: var(--ds-space-3, 0.75rem) auto;
+  max-width: var(--ds-page-max, 72rem);
+  padding: 0.6rem 1rem;
+  font-size: 0.8rem;
+  color: var(--ds-color-warning, #b45309);
+  background: color-mix(in srgb, var(--ds-color-warning, #b45309) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ds-color-warning, #b45309) 35%, transparent);
+  border-radius: var(--ds-radius-md);
+}
+
+.app--stale .match-card--live,
+.app--stale .session-card.match-card--live,
+.welcome--stale .welcome-ticker,
+.welcome--stale .live-wheel-card,
+.welcome--stale .game-chip {
+  opacity: 0.55;
+  filter: grayscale(0.7);
+}
+
+.last-updated--stale {
+  color: var(--ds-color-warning, #b45309);
+}
+
+/* Live indicators: league-tab dot (App.jsx, from /api/live) and the homepage
+   sport-tile badge. Reuses the existing live-pulse keyframes. */
+.live-dot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-left: 0.4rem;
+  border-radius: 50%;
+  background: var(--ds-color-danger, #dc2626);
+  animation: live-pulse 1.6s ease-in-out infinite;
+  vertical-align: middle;
+}
+
+.sport-tile-live {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.5rem 0.15rem 0.4rem;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ds-color-danger, #dc2626);
+  background: color-mix(in srgb, var(--ds-color-danger, #dc2626) 12%, transparent);
+  border-radius: 999px;
+}
+
+.sport-tile-live .live-dot {
+  margin-left: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-dot { animation: none; }
+}

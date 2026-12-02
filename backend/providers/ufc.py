@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
-from providers.espn import STATUS_MAP
+from providers.espn import map_status
 from scopes import day_bounds
 
 ESPN_UFC_BASE_URL = "https://site.api.espn.com/apis/site/v2/sports/mma/ufc"
@@ -127,7 +127,7 @@ def matches(scope: str = "all") -> dict:
     results = []
     for event, comp in events_by_comp_id.values():
         status_type = comp.get("status", {}).get("type", {})
-        status = STATUS_MAP.get(status_type.get("name"), "SCHEDULED")
+        status = map_status(status_type)
 
         competitors = sorted(comp.get("competitors", []), key=lambda c: c.get("order", 0))
         fighter1 = competitors[0] if len(competitors) > 0 else {}

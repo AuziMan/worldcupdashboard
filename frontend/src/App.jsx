@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useLeagueData } from './hooks/useLeagueData'
 import Header from './components/Header'
 import MatchSection from './components/MatchSection'
@@ -15,8 +15,10 @@ import RankingsView from './components/RankingsView'
 import RaceSection from './components/RaceSection'
 import F1StandingsView from './components/F1StandingsView'
 import SessionModal from './components/SessionModal'
+import StaleBanner from './components/StaleBanner'
 import { useUfcData } from './hooks/useUfcData'
 import { useF1Data } from './hooks/useF1Data'
+import { useLiveLeagues } from './hooks/useLiveLeagues'
 import { CalendarDays, Flag, GitFork, ListOrdered, Swords, Table2, UsersRound } from 'lucide-react'
 import Seo from './components/Seo'
 import { SPORTS } from './lib/sports'
@@ -66,6 +68,8 @@ const LEAGUES = {
     accent: '#F5A623',
   },
 }
+
+const LEAGUE_KEYS = Object.keys(LEAGUES)
 
 const MLB_LEAGUE = {
   label: 'MLB',
@@ -138,6 +142,15 @@ const TAB_ICONS = {
   Races: Flag,
 }
 
+// A modal is opened with the match object that was clicked, which is a
+// snapshot — it would keep showing that moment's score/status for as long as
+// it stays open. Resolve it against the latest polled list by id instead
+// (falling back to the snapshot if it has left the loaded window).
+function freshest(selected, matchData) {
+  if (!selected) return null
+  return matchData?.matches?.find(m => m.id === selected.id) ?? selected
+}
+
 // Tabs that read `standings`, which loads independently of (and usually
 // after) the matches the first paint waits on.
 const STANDINGS_TABS = ['Standings', 'Teams', 'Rankings']
@@ -146,20 +159,39 @@ function SoccerDashboard({ onHome }) {
   const [league, setLeague] = useState('epl')
   const [tab, setTab] = useState('Matches')
   const [selectedMatch, setSelectedMatch] = useState(null)
-  const { matches, standings, loading, error, lastFetched, isLiveMode, refresh } = useLeagueData(league)
+  const { matches, standings, standingsError, loading, error, lastFetched, isStale, isLiveMode, refresh } = useLeagueData(league)
+  const liveCounts = useLiveLeagues(LEAGUE_KEYS)
+  const userPickedLeague = useRef(false)
+  const checkedLiveDefault = useRef(false)
+
+  // Open on a league that has a game in progress instead of always the
+  // default — otherwise e.g. a live La Liga game is invisible until the user
+  // thinks to switch tabs. Decided once, on the first answer, and never over
+  // a league the user already picked themselves.
+  useEffect(() => {
+    if (!liveCounts || userPickedLeague.current || checkedLiveDefault.current) return
+    checkedLiveDefault.current = true
+    if (liveCounts[league] > 0) return
+    const firstLive = LEAGUE_KEYS.find(key => liveCounts[key] > 0)
+    if (firstLive) {
+      setLeague(firstLive)
+      if (!LEAGUES[firstLive].tabs.includes(tab)) setTab('Matches')
+    }
+  }, [liveCounts, league, tab])
 
   const activeLeague = LEAGUES[league]
   const seoDescription = `Follow ${activeLeague.name} ${tab.toLowerCase()}, live scores, fixtures, results, teams, and standings on GAMEFOLD.`
 
   function selectLeague(key) {
+    userPickedLeague.current = true
     setLeague(key)
     if (!LEAGUES[key].tabs.includes(tab)) setTab('Matches')
   }
 
   return (
-    <div className="app" style={{ '--league-accent': activeLeague.accent }}>
+    <div className={`app${isStale ? ' app--stale' : ''}`} style={{ '--league-accent': activeLeague.accent }}>
       <Seo title={`${tab} — ${activeLeague.name}`} description={seoDescription} />
-      <Header league={activeLeague} lastFetched={lastFetched} onRefresh={refresh} loading={loading} onHome={onHome} />
+      <Header league={activeLeague} lastFetched={lastFetched} isStale={isStale} onRefresh={refresh} loading={loading} onHome={onHome} />
 
       <nav className="tab-nav league-nav">
         {Object.entries(LEAGUES).map(([key, l]) => (
@@ -170,6 +202,9 @@ function SoccerDashboard({ onHome }) {
             aria-pressed={league === key}
           >
             {l.label}
+            {liveCounts?.[key] > 0 && (
+              <span className="live-dot" role="img" aria-label={`${liveCounts[key]} live ${liveCounts[key] === 1 ? 'game' : 'games'}`} />
+            )}
           </button>
         ))}
       </nav>
@@ -192,7 +227,9 @@ function SoccerDashboard({ onHome }) {
       </nav>
 
       <main className="main-content">
-        {error && (
+        {isStale && <StaleBanner lastFetched={lastFetched} />}
+
+        {error && !matches && (
           <div className="error-banner">
             <strong>Having trouble loading match data.</strong>
             <p>The server may be waking up — please wait a moment and try refreshing.</p>
@@ -206,26 +243,30 @@ function SoccerDashboard({ onHome }) {
           </div>
         )}
 
-        {!loading && !error && !standings && STANDINGS_TABS.includes(tab) && (
+        {!loading && !standings && !standingsError && STANDINGS_TABS.includes(tab) && (
           <div className="loading-state">
             <div className="spinner" />
             <p>Loading {activeLeague.name} standings…</p>
           </div>
         )}
 
-        {!loading && !error && tab === 'Matches' && (
+        {standingsError && !standings && STANDINGS_TABS.includes(tab) && (
+          <p className="empty-state" role="status">Standings are unavailable right now — they&apos;ll appear as soon as the server responds.</p>
+        )}
+
+        {!loading && matches && tab === 'Matches' && (
           <MatchSection matches={matches} onSelectMatch={setSelectedMatch} league={league} />
         )}
 
-        {!loading && !error && standings && tab === 'Standings' && (
+        {!loading && standings && tab === 'Standings' && (
           <Standings standings={standings} matches={matches} highlightTop={league === 'wc'} league={league} />
         )}
 
-        {!loading && !error && standings && tab === 'Teams' && (
+        {!loading && standings && tab === 'Teams' && (
           <TeamsView matches={matches} standings={standings} league={league} />
         )}
 
-        {!loading && !error && tab === 'Bracket' && (
+        {!loading && matches && tab === 'Bracket' && (
           <BracketView matches={matches} onSelectMatch={setSelectedMatch} />
         )}
       </main>
@@ -233,12 +274,12 @@ function SoccerDashboard({ onHome }) {
       <footer className="footer">
         <p>
           Data provided by {activeLeague.attribution} ·{' '}
-          Refreshes every minute (9 AM – 9 PM){isLiveMode ? ' · Live mode active' : ''}
+          Refreshes every minute{isLiveMode ? ' · Live mode active' : ''}
         </p>
       </footer>
 
       {selectedMatch && (
-        <MatchModal match={selectedMatch} league={league} onClose={() => setSelectedMatch(null)} />
+        <MatchModal match={freshest(selectedMatch, matches)} league={league} onClose={() => setSelectedMatch(null)} />
       )}
     </div>
   )
@@ -247,11 +288,11 @@ function SoccerDashboard({ onHome }) {
 function SingleSportDashboard({ leagueKey, config, onHome }) {
   const [tab, setTab] = useState('Matches')
   const [selectedMatch, setSelectedMatch] = useState(null)
-  const { matches, standings, loading, error, lastFetched, isLiveMode, refresh } = useLeagueData(leagueKey)
+  const { matches, standings, standingsError, loading, error, lastFetched, isStale, isLiveMode, refresh } = useLeagueData(leagueKey)
 
   return (
-    <div className="app" style={{ '--league-accent': config.accent }}>
-      <Header league={config} lastFetched={lastFetched} onRefresh={refresh} loading={loading} onHome={onHome} />
+    <div className={`app${isStale ? ' app--stale' : ''}`} style={{ '--league-accent': config.accent }}>
+      <Header league={config} lastFetched={lastFetched} isStale={isStale} onRefresh={refresh} loading={loading} onHome={onHome} />
 
       <nav className="tab-nav">
         {config.tabs.map(t => (
@@ -267,7 +308,9 @@ function SingleSportDashboard({ leagueKey, config, onHome }) {
       </nav>
 
       <main className="main-content">
-        {error && (
+        {isStale && <StaleBanner lastFetched={lastFetched} />}
+
+        {error && !matches && (
           <div className="error-banner">
             <strong>Having trouble loading match data.</strong>
             <p>The server may be waking up — please wait a moment and try refreshing.</p>
@@ -281,22 +324,26 @@ function SingleSportDashboard({ leagueKey, config, onHome }) {
           </div>
         )}
 
-        {!loading && !error && !standings && STANDINGS_TABS.includes(tab) && (
+        {!loading && !standings && !standingsError && STANDINGS_TABS.includes(tab) && (
           <div className="loading-state">
             <div className="spinner" />
             <p>Loading {config.name} standings…</p>
           </div>
         )}
 
-        {!loading && !error && tab === 'Matches' && (
+        {standingsError && !standings && STANDINGS_TABS.includes(tab) && (
+          <p className="empty-state" role="status">Standings are unavailable right now — they&apos;ll appear as soon as the server responds.</p>
+        )}
+
+        {!loading && matches && tab === 'Matches' && (
           <MatchSection matches={matches} onSelectMatch={setSelectedMatch} showProgress={false} league={leagueKey} />
         )}
 
-        {!loading && !error && standings && tab === 'Standings' && (
+        {!loading && standings && tab === 'Standings' && (
           <Standings standings={standings} matches={matches} highlightTop={false} league={leagueKey} />
         )}
 
-        {!loading && !error && standings && tab === 'Teams' && (
+        {!loading && standings && tab === 'Teams' && (
           <TeamsView matches={matches} standings={standings} league={leagueKey} />
         )}
       </main>
@@ -304,12 +351,12 @@ function SingleSportDashboard({ leagueKey, config, onHome }) {
       <footer className="footer">
         <p>
           Data provided by {config.attribution} ·{' '}
-          Refreshes every minute (9 AM – 9 PM){isLiveMode ? ' · Live mode active' : ''}
+          Refreshes every minute{isLiveMode ? ' · Live mode active' : ''}
         </p>
       </footer>
 
       {selectedMatch && (
-        <MatchModal match={selectedMatch} league={leagueKey} onClose={() => setSelectedMatch(null)} />
+        <MatchModal match={freshest(selectedMatch, matches)} league={leagueKey} onClose={() => setSelectedMatch(null)} />
       )}
     </div>
   )
@@ -318,11 +365,11 @@ function SingleSportDashboard({ leagueKey, config, onHome }) {
 function UfcDashboard({ onHome }) {
   const [tab, setTab] = useState('Events')
   const [selectedFight, setSelectedFight] = useState(null)
-  const { matches, standings, loading, error, lastFetched, isLiveMode, refresh } = useUfcData()
+  const { matches, standings, standingsError, loading, error, lastFetched, isStale, isLiveMode, refresh } = useUfcData()
 
   return (
-    <div className="app" style={{ '--league-accent': UFC_LEAGUE.accent }}>
-      <Header league={UFC_LEAGUE} lastFetched={lastFetched} onRefresh={refresh} loading={loading} onHome={onHome} />
+    <div className={`app${isStale ? ' app--stale' : ''}`} style={{ '--league-accent': UFC_LEAGUE.accent }}>
+      <Header league={UFC_LEAGUE} lastFetched={lastFetched} isStale={isStale} onRefresh={refresh} loading={loading} onHome={onHome} />
 
       <nav className="tab-nav">
         {UFC_LEAGUE.tabs.map(t => {
@@ -342,7 +389,9 @@ function UfcDashboard({ onHome }) {
       </nav>
 
       <main className="main-content">
-        {error && (
+        {isStale && <StaleBanner lastFetched={lastFetched} />}
+
+        {error && !matches && (
           <div className="error-banner">
             <strong>Having trouble loading fight data.</strong>
             <p>The server may be waking up — please wait a moment and try refreshing.</p>
@@ -356,18 +405,22 @@ function UfcDashboard({ onHome }) {
           </div>
         )}
 
-        {!loading && !error && !standings && STANDINGS_TABS.includes(tab) && (
+        {!loading && !standings && !standingsError && STANDINGS_TABS.includes(tab) && (
           <div className="loading-state">
             <div className="spinner" />
             <p>Loading {UFC_LEAGUE.name} standings…</p>
           </div>
         )}
 
-        {!loading && !error && tab === 'Events' && (
+        {standingsError && !standings && STANDINGS_TABS.includes(tab) && (
+          <p className="empty-state" role="status">Standings are unavailable right now — they&apos;ll appear as soon as the server responds.</p>
+        )}
+
+        {!loading && matches && tab === 'Events' && (
           <FightSection matches={matches} onSelectMatch={setSelectedFight} />
         )}
 
-        {!loading && !error && standings && tab === 'Rankings' && (
+        {!loading && standings && tab === 'Rankings' && (
           <RankingsView standings={standings} />
         )}
       </main>
@@ -375,12 +428,12 @@ function UfcDashboard({ onHome }) {
       <footer className="footer">
         <p>
           Data provided by {UFC_LEAGUE.attribution} ·{' '}
-          Refreshes every minute (9 AM – 9 PM){isLiveMode ? ' · Live mode active' : ''}
+          Refreshes every minute{isLiveMode ? ' · Live mode active' : ''}
         </p>
       </footer>
 
       {selectedFight && (
-        <FightModal match={selectedFight} onClose={() => setSelectedFight(null)} />
+        <FightModal match={freshest(selectedFight, matches)} onClose={() => setSelectedFight(null)} />
       )}
     </div>
   )
@@ -389,11 +442,11 @@ function UfcDashboard({ onHome }) {
 function F1Dashboard({ onHome }) {
   const [tab, setTab] = useState('Races')
   const [selectedRace, setSelectedRace] = useState(null)
-  const { matches, standings, loading, error, lastFetched, isLiveMode, refresh } = useF1Data()
+  const { matches, standings, standingsError, loading, error, lastFetched, isStale, isLiveMode, refresh } = useF1Data()
 
   return (
-    <div className="app" style={{ '--league-accent': F1_LEAGUE.accent }}>
-      <Header league={F1_LEAGUE} lastFetched={lastFetched} onRefresh={refresh} loading={loading} onHome={onHome} />
+    <div className={`app${isStale ? ' app--stale' : ''}`} style={{ '--league-accent': F1_LEAGUE.accent }}>
+      <Header league={F1_LEAGUE} lastFetched={lastFetched} isStale={isStale} onRefresh={refresh} loading={loading} onHome={onHome} />
 
       <nav className="tab-nav">
         {F1_LEAGUE.tabs.map(t => {
@@ -413,7 +466,9 @@ function F1Dashboard({ onHome }) {
       </nav>
 
       <main className="main-content">
-        {error && (
+        {isStale && <StaleBanner lastFetched={lastFetched} />}
+
+        {error && !matches && (
           <div className="error-banner">
             <strong>Having trouble loading race data.</strong>
             <p>The server may be waking up — please wait a moment and try refreshing.</p>
@@ -427,18 +482,22 @@ function F1Dashboard({ onHome }) {
           </div>
         )}
 
-        {!loading && !error && !standings && STANDINGS_TABS.includes(tab) && (
+        {!loading && !standings && !standingsError && STANDINGS_TABS.includes(tab) && (
           <div className="loading-state">
             <div className="spinner" />
             <p>Loading {F1_LEAGUE.name} standings…</p>
           </div>
         )}
 
-        {!loading && !error && tab === 'Races' && (
+        {standingsError && !standings && STANDINGS_TABS.includes(tab) && (
+          <p className="empty-state" role="status">Standings are unavailable right now — they&apos;ll appear as soon as the server responds.</p>
+        )}
+
+        {!loading && matches && tab === 'Races' && (
           <RaceSection matches={matches} onSelectMatch={setSelectedRace} />
         )}
 
-        {!loading && !error && standings && tab === 'Standings' && (
+        {!loading && standings && tab === 'Standings' && (
           <F1StandingsView standings={standings} />
         )}
       </main>
@@ -446,12 +505,12 @@ function F1Dashboard({ onHome }) {
       <footer className="footer">
         <p>
           Data provided by {F1_LEAGUE.attribution} ·{' '}
-          Refreshes every minute (9 AM – 9 PM){isLiveMode ? ' · Live mode active' : ''}
+          Refreshes every minute{isLiveMode ? ' · Live mode active' : ''}
         </p>
       </footer>
 
       {selectedRace && (
-        <SessionModal match={selectedRace} onClose={() => setSelectedRace(null)} />
+        <SessionModal match={freshest(selectedRace, matches)} onClose={() => setSelectedRace(null)} />
       )}
     </div>
   )

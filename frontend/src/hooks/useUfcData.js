@@ -1,15 +1,11 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { isTabVisible } from '@/lib/polling'
+import { useRefetchOnVisible } from './useRefetchOnVisible'
+import { useStale } from './useStale'
 import { loadMatchesStaged, upsertMatches, FULL_STAGES, POLL_STAGES } from '@/lib/stagedMatches'
 
 const INTERVAL_DEFAULT = 60 * 1000
 const INTERVAL_LIVE = 60 * 1000
-const ACTIVE_START_HOUR = 9
-const ACTIVE_END_HOUR = 21
-
-function isActiveHour() {
-  const hour = new Date().getHours()
-  return hour >= ACTIVE_START_HOUR && hour < ACTIVE_END_HOUR
-}
 
 function hasLiveFights(matchData) {
   return matchData?.matches?.some(
@@ -54,6 +50,7 @@ export function useUfcData() {
   const [standings, setStandings] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [standingsError, setStandingsError] = useState(null)
   const [lastFetched, setLastFetched] = useState(null)
   const intervalRef = useRef(null)
   const inFlightRef = useRef(false)
@@ -70,8 +67,8 @@ export function useUfcData() {
     // Standings land independently so they never hold up the first paint of
     // today's games.
     fetchJSON('/api/ufc/standings')
-      .then(setStandings)
-      .catch(err => setError(err.message))
+      .then(data => { setStandings(data); setStandingsError(null) })
+      .catch(err => setStandingsError(err.message))
 
     try {
       const full = showLoading || !fullyLoadedRef.current
@@ -80,7 +77,9 @@ export function useUfcData() {
         'ufc',
         data => {
           setMatches(prev => mergeFights(prev, upsertMatches(prev, data)))
-          setLastFetched(new Date())
+          // A backend response flagged `stale` is its last good copy after an
+          // upstream failure — not fresh, so don't advance "last updated".
+          if (!data.stale) setLastFetched(new Date())
           setLoading(false)
         },
         full ? FULL_STAGES : POLL_STAGES
@@ -94,13 +93,14 @@ export function useUfcData() {
     }
   }, [])
 
+  const isStale = useStale(lastFetched)
   const isLiveMode = useMemo(() => hasLiveFights(matches), [matches])
 
   useEffect(() => {
     if (intervalRef.current) clearInterval(intervalRef.current)
     const interval = isLiveMode ? INTERVAL_LIVE : INTERVAL_DEFAULT
     intervalRef.current = setInterval(() => {
-      if (isActiveHour()) load(false)
+      if (isTabVisible()) load(false)
     }, interval)
     return () => clearInterval(intervalRef.current)
   }, [isLiveMode, load])
@@ -109,5 +109,7 @@ export function useUfcData() {
     load(true)
   }, [load])
 
-  return { matches, standings, loading, error, lastFetched, isLiveMode, refresh: () => load(true) }
+  useRefetchOnVisible(useCallback(() => load(false), [load]))
+
+  return { matches, standings, standingsError, loading, error, lastFetched, isStale, isLiveMode, refresh: () => load(true) }
 }

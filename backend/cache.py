@@ -15,6 +15,7 @@ import threading
 from collections import OrderedDict
 from datetime import datetime, timezone
 
+import persist
 from config import (
     CACHE_MAX_STALE,
     CACHE_MAX_STALE_LIVE,
@@ -104,7 +105,9 @@ def _too_stale(key: str, entry: dict) -> bool:
 
 
 def _store(key: str, data) -> None:
-    _cache[key] = {"data": data, "ts": datetime.now(timezone.utc)}
+    ts = datetime.now(timezone.utc)
+    _cache[key] = {"data": data, "ts": ts}
+    persist.save(key, data, ts)
     _cache.move_to_end(key)
     while len(_cache) > MAX_ENTRIES:
         _cache.popitem(last=False)
@@ -131,7 +134,30 @@ def _background_refresh(key: str, fetch) -> None:
             _refreshing.discard(key)
 
 
+def _hydrate(key: str) -> None:
+    """Cold in-memory key: seed it from the persisted copy (persist.py), if
+    any, keeping its original timestamp so the normal TTL and staleness
+    ceiling still decide how far it can be trusted."""
+    if key in _cache:
+        return
+    loaded = persist.load(key)
+    if loaded is None:
+        return
+    data, ts = loaded
+    with _lock_for(key):
+        if key not in _cache:
+            _cache[key] = {"data": data, "ts": ts}
+            _cache.move_to_end(key)
+            while len(_cache) > MAX_ENTRIES:
+                _cache.popitem(last=False)
+
+
 def cached(key: str, fetch):
+    data = _fresh(key)
+    if data is not None:
+        return data
+
+    _hydrate(key)
     data = _fresh(key)
     if data is not None:
         return data
@@ -172,7 +198,10 @@ def cached(key: str, fetch):
             # still better than an error; one claiming a live game is not.
             stale = _cache.get(key)
             if stale is not None and not _has_live_matches(stale["data"]):
-                return stale["data"]
+                # Flagged so the frontend doesn't count this as a fresh
+                # fetch: it keeps its own "last updated" time and shows the
+                # stale-data banner once that gets old (hooks/useStale.js).
+                return {**stale["data"], "stale": True, "asOf": stale["ts"].isoformat()}
             raise
         _store(key, data)
         return data

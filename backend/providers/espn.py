@@ -56,6 +56,26 @@ STATUS_MAP = {
     "STATUS_DELAYED": "SUSPENDED",
 }
 
+# ESPN's `status.type.state` is a coarse, stable "pre"/"in"/"post" that every
+# one of its many specific status names (STATUS_END_PERIOD, STATUS_FINAL_PEN,
+# STATUS_OVERTIME, STATUS_END_OF_REGULATION, ...) rolls up into. STATUS_MAP only
+# lists the names that need a non-default answer; everything else falls back to
+# the state, so a status name we've never seen can't silently turn a live or
+# finished game into "SCHEDULED".
+STATE_MAP = {
+    "pre": "SCHEDULED",
+    "in": "IN_PLAY",
+    "post": "FINISHED",
+}
+
+
+def map_status(status_type: dict) -> str:
+    name = status_type.get("name")
+    if name in STATUS_MAP:
+        return STATUS_MAP[name]
+    return STATE_MAP.get(status_type.get("state"), "SCHEDULED")
+
+
 POSITION_MAP = {
     "Goalkeeper": "Goalkeeper",
     "Defender": "Defence",
@@ -180,7 +200,7 @@ def matches(sport: str, code: str, scope: str = "all") -> dict:
     for event in sorted(events_by_id.values(), key=lambda e: e.get("date") or ""):
         comp = (event.get("competitions") or [{}])[0]
         status_type = comp.get("status", {}).get("type", {})
-        status = STATUS_MAP.get(status_type.get("name"), "SCHEDULED")
+        status = map_status(status_type)
 
         competitors = comp.get("competitors", [])
         home = next((c for c in competitors if c.get("homeAway") == "home"), {})

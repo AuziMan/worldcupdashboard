@@ -1,16 +1,10 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { SPORTS } from '@/lib/sports'
+import { isTabVisible } from '@/lib/polling'
+import { useStale } from './useStale'
 import { adaptStandardMatch, adaptUfcFight, adaptF1Session } from '@/lib/liveFeed'
 
 const POLL_INTERVAL = 60 * 1000 // 60 seconds
-const ACTIVE_START_HOUR = 9
-const ACTIVE_END_HOUR = 21
-
-function isActiveHour() {
-  const hour = new Date().getHours()
-  return hour >= ACTIVE_START_HOUR && hour < ACTIVE_END_HOUR
-}
-
 // One entry per league fetched (wc excluded — dormant until WC 2030 fixtures
 // exist) with the adapter that turns its matches() response into our common
 // Game shape and the sport tile it belongs under.
@@ -38,7 +32,8 @@ async function fetchJSON(path) {
 // "later" — see backend/scopes.py) and adapts them into our common
 // Game shape in one step.
 function fetchScope(league, adapt, scope) {
-  return fetchJSON(`/api/${league}/matches?range=${scope}`).then(data => data.matches.map(adapt))
+  return fetchJSON(`/api/${league}/matches?range=${scope}`)
+    .then(data => ({ games: data.matches.map(adapt), stale: Boolean(data.stale) }))
 }
 
 function emptyGamesByLeague() {
@@ -85,18 +80,30 @@ export function useLiveFeed() {
   const [settledLeagues, setSettledLeagues] = useState(emptySettledLeagues)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
-  const [lastFetched, setLastFetched] = useState(null)
+  // Last successful "today" fetch per league. The page is only as fresh as its
+  // stalest league: a league whose fetches keep failing must not hide behind
+  // the others succeeding.
+  const [startedAt] = useState(() => new Date())
+  const [lastOkByLeague, setLastOkByLeague] = useState({})
   const lastLoadAt = useRef(0)
+  const laterLoadedRef = useRef({})
 
-  const load = useCallback(() => {
+  // `full` is the initial load (today -> soon -> later). Polls only refetch
+  // today + soon — the only games whose state can change — which keeps the
+  // per-minute request count (and the per-IP rate limit) down; "later" is
+  // only retried if it never landed.
+  const load = useCallback((full = true) => {
     lastLoadAt.current = Date.now()
     let todaySettledCount = 0
     let anySucceeded = false
 
     LEAGUES.forEach(({ league, adapt }) => {
       fetchScope(league, adapt, 'today')
-        .then(games => {
+        .then(({ games, stale }) => {
           anySucceeded = true
+          // `stale` = backend's last good copy after an upstream failure: show
+          // it, but don't count it as a fresh fetch (see useStale).
+          if (!stale) setLastOkByLeague(prev => ({ ...prev, [league]: new Date() }))
           setGamesByLeague(prev => ({ ...prev, [league]: { ...prev[league], today: games } }))
         })
         .catch(err => {
@@ -107,7 +114,6 @@ export function useLiveFeed() {
           setSettledLeagues(prev => ({ ...prev, [league]: true }))
           setLoading(false) // flips false on the first league's "today" to land, not the last
           if (todaySettledCount === LEAGUES.length) {
-            setLastFetched(new Date())
             setError(anySucceeded ? null : 'Live data unavailable')
           }
 
@@ -115,15 +121,17 @@ export function useLiveFeed() {
           // not) — never gates loading/settled, so a slow "soon"/"later"
           // fetch can't hold up anything the first frame needs.
           fetchScope(league, adapt, 'soon')
-            .then(games => {
+            .then(({ games }) => {
               setGamesByLeague(prev => ({ ...prev, [league]: { ...prev[league], soon: games } }))
             })
             .catch(err => {
               console.warn(`useLiveFeed: ${league} soon matches failed`, err)
             })
             .finally(() => {
+              if (!full && laterLoadedRef.current[league]) return
               fetchScope(league, adapt, 'later')
-                .then(games => {
+                .then(({ games }) => {
+                  laterLoadedRef.current[league] = true
                   setGamesByLeague(prev => ({ ...prev, [league]: { ...prev[league], later: games } }))
                 })
                 .catch(err => {
@@ -140,22 +148,28 @@ export function useLiveFeed() {
 
   useEffect(() => {
     const interval = setInterval(() => {
-      if (isActiveHour()) load()
+      if (isTabVisible()) load(false)
     }, POLL_INTERVAL)
     return () => clearInterval(interval)
   }, [load])
 
-  // The interval above deliberately idles outside 9am–9pm, so a page left
-  // open (or restored from a background tab) overnight would keep showing
-  // whatever it last fetched — e.g. a game that was live hours ago. Refetch
-  // whenever the tab becomes visible again if the data is a poll-interval old.
+  // The interval above idles while the tab is hidden, so a page restored from
+  // a background tab would keep showing whatever it last fetched — e.g. a game
+  // that was live hours ago. Refetch whenever the tab becomes visible again if
+  // the data is a poll-interval old.
   useEffect(() => {
     function onVisible() {
-      if (document.visibilityState === 'visible' && Date.now() - lastLoadAt.current >= POLL_INTERVAL) load()
+      if (document.visibilityState === 'visible' && Date.now() - lastLoadAt.current >= POLL_INTERVAL) load(false)
     }
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [load])
+
+  const lastFetched = useMemo(() => {
+    const times = LEAGUES.map(({ league }) => lastOkByLeague[league] ?? startedAt)
+    return new Date(Math.min(...times.map(t => t.getTime())))
+  }, [lastOkByLeague, startedAt])
+  const isStale = useStale(lastFetched)
 
   const games = useMemo(
     () => LEAGUES.flatMap(({ league }) => {
@@ -180,5 +194,5 @@ export function useLiveFeed() {
     return pending
   }, [settledLeagues])
 
-  return { games, gamesBySport, loadingSports, loading, error, lastFetched, refresh: load }
+  return { games, gamesBySport, loadingSports, loading, error, lastFetched, isStale, refresh: load }
 }
