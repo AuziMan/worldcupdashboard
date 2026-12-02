@@ -33,6 +33,15 @@ const LEAGUES = {
     attribution: 'football-data.org',
     accent: '#2563eb',
   },
+  laliga: {
+    label: 'La Liga',
+    name: 'La Liga',
+    subtitle: 'Spain',
+    logo: 'https://crests.football-data.org/PD.png',
+    tabs: ['Matches', 'Teams', 'Standings'],
+    attribution: 'football-data.org',
+    accent: '#EE8707',
+  },
   mls: {
     label: 'MLS',
     name: 'Major League Soccer',

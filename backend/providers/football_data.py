@@ -1,5 +1,6 @@
-"""football-data.org provider — powers wc (World Cup) and epl (Premier League)
-via sports/soccer.py. Our API key's TIER_ONE plan covers both competitions.
+"""football-data.org provider — powers wc (World Cup), epl (Premier League)
+and laliga (Primera Division) via sports/soccer.py. Our API key's TIER_ONE
+plan covers all three competitions.
 """
 
 from datetime import datetime, timedelta, timezone

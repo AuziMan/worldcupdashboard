@@ -41,6 +41,15 @@ const TEAM_COLORS = {
   'West Ham': '#7a263a',
   Wolves: '#fdb913',
 
+  // La Liga — keyed by TLA, except Espanyol: its TLA ("ESP") collides with
+  // Spain's national team above, so it's keyed by full name instead.
+  ALA: '#0761af', ATH: '#c8102e', ATL: '#cb3524', BET: '#0bb363',
+  CEL: '#6caddf', DEP: '#0b3c9c', ELC: '#05642c', FCB: '#a50044',
+  GET: '#005999', LEV: '#b4003c', MAL: '#0066b3', OSA: '#d91a21',
+  RAY: '#ce1126', RMA: '#1a1a1a', RSO: '#0067b1', SAN: '#00833e',
+  SEV: '#d4021d', VAL: '#ee7f00', VIL: '#e5a800',
+  'RCD Espanyol de Barcelona': '#007fc8',
+
   // Major League Soccer
   'Atlanta United FC': '#a71930',
   'Austin FC': '#00b140',
@@ -130,8 +139,8 @@ function fallbackColor(team) {
 
 export function getTeamColor(team) {
   return (
-    TEAM_COLORS[team?.tla] ||
     TEAM_COLORS[team?.name] ||
+    TEAM_COLORS[team?.tla] ||
     TEAM_COLORS[team?.shortName] ||
     fallbackColor(team)
   )

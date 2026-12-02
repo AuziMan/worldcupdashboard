@@ -1,6 +1,7 @@
-"""Soccer: wc (World Cup) and epl (Premier League) are both served by
-football-data.org (our key's TIER_ONE plan covers both). mls is served by
-the ESPN provider instead — football-data.org doesn't offer MLS at any tier.
+"""Soccer: wc (World Cup), epl (Premier League) and laliga (Primera Division)
+are all served by football-data.org (our key's TIER_ONE plan covers them).
+mls is served by the ESPN provider instead — football-data.org doesn't offer
+MLS at any tier.
 """
 
 from providers import espn, football_data
@@ -8,6 +9,7 @@ from providers import espn, football_data
 LEAGUES = {
     "wc": {"provider": "football-data", "code": "WC"},
     "epl": {"provider": "football-data", "code": "PL"},
+    "laliga": {"provider": "football-data", "code": "PD"},
     "mls": {"provider": "espn", "sport": "soccer", "code": "usa.1"},
 }
 
