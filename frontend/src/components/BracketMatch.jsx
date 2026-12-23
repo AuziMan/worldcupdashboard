@@ -7,6 +7,7 @@ function TeamRow({ team, score, isWinner }) {
         ? <img className="bm-crest" src={team.crest} alt="" />
         : <div className="bm-crest bm-crest--empty" />
       }
+      {team?.seed != null && <span className="bm-seed">{team.seed}</span>}
       <span className="bm-name">{team?.shortName || team?.name || 'TBD'}</span>
       {score !== null && score !== undefined && (
         <span className="bm-score">{score}</span>
