@@ -7,6 +7,8 @@ import MatchModal from './components/MatchModal'
 import AdminPanel from './components/AdminPanel'
 import BracketView from './components/BracketView'
 import MarchMadnessBracket from './components/MarchMadnessBracket'
+import NflPlayoffs from './components/NflPlayoffs'
+import { hasPlayoffStatus } from './lib/nflPlayoffPicture'
 import HomePage from './components/HomePage'
 import ComingSoonPage from './components/ComingSoonPage'
 import TeamsView from './components/TeamsView'
@@ -97,7 +99,9 @@ const NFL_LEAGUE = {
   name: 'National Football League',
   subtitle: 'USA',
   logo: SPORTS.nfl.logo,
-  tabs: ['Matches', 'Teams', 'Standings'],
+  // 'Playoffs' only shows once ESPN reports clinch/elimination status or
+  // playoff games exist (see SingleSportDashboard).
+  tabs: ['Matches', 'Teams', 'Standings', 'Playoffs'],
   attribution: 'ESPN',
   accent: '#013369',
 }
@@ -150,6 +154,7 @@ const TAB_ICONS = {
   Teams: UsersRound,
   Standings: Table2,
   Bracket: GitFork,
+  Playoffs: GitFork,
   Events: Swords,
   Rankings: ListOrdered,
   Races: Flag,
@@ -166,7 +171,7 @@ function freshest(selected, matchData) {
 
 // Tabs that read `standings`, which loads independently of (and usually
 // after) the matches the first paint waits on.
-const STANDINGS_TABS = ['Standings', 'Teams', 'Rankings']
+const STANDINGS_TABS = ['Standings', 'Teams', 'Rankings', 'Playoffs']
 
 function SoccerDashboard({ onHome }) {
   const [league, setLeague] = useState('epl')
@@ -302,10 +307,13 @@ function SingleSportDashboard({ leagueKey, config, onHome }) {
   const [selectedTab, setTab] = useState('Matches')
   const [selectedMatch, setSelectedMatch] = useState(null)
   const { matches, standings, standingsError, loading, error, lastFetched, isStale, isLiveMode, refresh } = useLeagueData(leagueKey)
-  // A Bracket tab only exists while the data has tournament games (the
+  // A Bracket tab only exists while the data has tournament/playoff games (the
   // backend tags them with a `stage`); if it disappears, fall back to Matches.
   const hasBracket = Boolean(matches?.matches?.some(m => m.stage))
-  const tabs = config.tabs.filter(t => t !== 'Bracket' || hasBracket)
+  // NFL's Playoffs tab also covers the run-in (who's in/out, key games), so it
+  // appears as soon as ESPN reports any clinch/elimination status.
+  const optionalTabs = { Bracket: hasBracket, Playoffs: hasBracket || hasPlayoffStatus(standings) }
+  const tabs = config.tabs.filter(t => optionalTabs[t] ?? true)
   const tab = tabs.includes(selectedTab) ? selectedTab : 'Matches'
 
   return (
@@ -367,6 +375,10 @@ function SingleSportDashboard({ leagueKey, config, onHome }) {
 
         {!loading && matches && tab === 'Bracket' && (
           <MarchMadnessBracket matches={matches} onSelectMatch={setSelectedMatch} />
+        )}
+
+        {!loading && matches && standings && tab === 'Playoffs' && (
+          <NflPlayoffs matches={matches} standings={standings} onSelectMatch={setSelectedMatch} />
         )}
       </main>
 

@@ -1,4 +1,5 @@
 import BracketMatch from './BracketMatch'
+import BracketColumns from './BracketColumns'
 
 // Which first-round game ("line", 0-7 top to bottom) each seed plays in, per
 // the standard NCAA bracket: 1v16, 8v9, 5v12, 4v13, 6v11, 3v14, 7v10, 2v15.
@@ -12,14 +13,14 @@ const SEED_LINE = {
 
 const REGION_ORDER = ['East', 'West', 'South', 'Midwest']
 const REGION_ROUNDS = [
-  { stage: 'ROUND_OF_64', label: 'Round of 64', slots: 8 },
-  { stage: 'ROUND_OF_32', label: 'Round of 32', slots: 4 },
-  { stage: 'SWEET_16', label: 'Sweet 16', slots: 2 },
-  { stage: 'ELITE_8', label: 'Elite 8', slots: 1 },
+  { stage: 'ROUND_OF_64', label: 'Round of 64', hint: 'Round 1 · 64 teams, 32 games', slots: 8 },
+  { stage: 'ROUND_OF_32', label: 'Round of 32', hint: 'Round 2 · 32 teams left', slots: 4 },
+  { stage: 'SWEET_16', label: 'Sweet 16', hint: 'Round 3 · 16 teams left', slots: 2 },
+  { stage: 'ELITE_8', label: 'Elite 8', hint: 'Round 4 · the region’s champion advances', slots: 1 },
 ]
 const FINAL_ROUNDS = [
-  { stage: 'FINAL_FOUR', label: 'Final Four', slots: 2 },
-  { stage: 'FINAL', label: 'National Championship', slots: 1 },
+  { stage: 'FINAL_FOUR', label: 'Final Four', hint: 'The four region champions', slots: 2 },
+  { stage: 'FINAL', label: 'National Championship', hint: 'The two winners play for the title', slots: 1 },
 ]
 
 // Place each game into its fixed slot (index) for a round. Games whose teams
@@ -38,58 +39,6 @@ function placeGames(games, roundIdx, slotCount) {
     if (free !== -1) slots[free] = game
   }
   return slots
-}
-
-function PlaceholderMatch() {
-  return (
-    <div className="bm bm--tbd" aria-hidden="true">
-      <div className="bm-row"><div className="bm-crest bm-crest--empty" /><span className="bm-name">TBD</span></div>
-      <div className="bm-divider" />
-      <div className="bm-row"><div className="bm-crest bm-crest--empty" /><span className="bm-name">TBD</span></div>
-    </div>
-  )
-}
-
-function BracketColumns({ rounds, compact, onSelectMatch }) {
-  return (
-    <div className="bracket-scroll">
-      <div className={`bracket${compact ? ' bracket--compact' : ''}`}>
-        {rounds.map((round, roundIdx) => {
-          const isFirst = roundIdx === 0
-          const isLast = roundIdx === rounds.length - 1
-          const pairs = []
-          for (let i = 0; i < round.slots.length; i += 2) pairs.push(round.slots.slice(i, i + 2))
-          return (
-            <div
-              key={round.stage}
-              className={`bracket-round ${isFirst ? 'bracket-round--first' : ''} ${isLast ? 'bracket-round--last' : ''}`}
-            >
-              <div className="bracket-round-label">
-                <span>{String(roundIdx + 1).padStart(2, '0')}</span>
-                {round.label}
-              </div>
-              <div className="bracket-slots">
-                {pairs.map((pair, pairIdx) => (
-                  <div
-                    key={pairIdx}
-                    className={`bracket-pair ${!isLast && pair.length === 2 ? 'bracket-pair--connect' : ''}`}
-                  >
-                    {pair.map((match, i) => (
-                      <div key={match?.id ?? `tbd-${pairIdx}-${i}`} className="bracket-slot">
-                        {match
-                          ? <BracketMatch match={match} onClick={() => onSelectMatch(match)} />
-                          : <PlaceholderMatch />}
-                      </div>
-                    ))}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )
-        })}
-      </div>
-    </div>
-  )
 }
 
 export default function MarchMadnessBracket({ matches, onSelectMatch }) {
@@ -136,6 +85,11 @@ export default function MarchMadnessBracket({ matches, onSelectMatch }) {
         </div>
         <p>{regions.length} regions · Scroll to explore</p>
       </header>
+
+      <p className="bracket-legend">
+        64 teams, one game per round — win and you move on, lose and you’re out. The number next to a team is its
+        <strong> seed</strong> (1 is the strongest in its region). Winners move to the right.
+      </p>
 
       {firstFour.length > 0 && (
         <section className="bracket-region">
