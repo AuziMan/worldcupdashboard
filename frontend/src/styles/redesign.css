@@ -3087,3 +3087,57 @@ body.team-roster-active .app {
 @media (prefers-reduced-motion: reduce) {
   .live-dot { animation: none; }
 }
+
+
+/* March Madness bracket (MarchMadnessBracket.jsx) */
+.bracket--compact {
+  min-width: 0;
+}
+
+.bracket-region {
+  margin-bottom: clamp(1.5rem, 4vw, 2.5rem);
+}
+
+.bracket-region-title {
+  margin-bottom: 0.25rem;
+  color: var(--ds-color-text-primary);
+  font-size: 1.1rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.bracket-first-four {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 0.75rem 0 1rem;
+}
+
+.bracket-first-four-game {
+  width: 14rem;
+}
+
+.bracket-first-four-region {
+  display: block;
+  margin-bottom: 0.35rem;
+  color: var(--ds-color-text-tertiary);
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
+}
+
+.bm--tbd {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.bm-seed {
+  min-width: 1.1ch;
+  color: var(--ds-color-text-tertiary);
+  font-size: 0.65rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}

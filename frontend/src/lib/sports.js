@@ -33,6 +33,13 @@ export const SPORTS = {
     logo: 'https://a.espncdn.com/redesign/assets/img/icons/ESPN-icon-football-college.png',
     accent: '#8B2323',
   },
+  ncaam: {
+    label: 'NCAAM',
+    detail: 'Live now',
+    // Same stand-in as ncaaf: ESPN has no unified college-basketball crest.
+    logo: 'https://a.espncdn.com/redesign/assets/img/icons/ESPN-icon-basketball.png',
+    accent: '#E8710A',
+  },
   ufc: {
     label: 'UFC',
     detail: 'Live now',

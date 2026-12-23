@@ -16,6 +16,7 @@ const LEAGUES = [
   { league: 'nba', sportKey: 'nba', adapt: m => adaptStandardMatch(m, 'nba', 'nba') },
   { league: 'nfl', sportKey: 'nfl', adapt: m => adaptStandardMatch(m, 'nfl', 'nfl') },
   { league: 'ncaaf', sportKey: 'ncaaf', adapt: m => adaptStandardMatch(m, 'ncaaf', 'ncaaf') },
+  { league: 'ncaam', sportKey: 'ncaam', adapt: m => adaptStandardMatch(m, 'ncaam', 'ncaam') },
   { league: 'ufc', sportKey: 'ufc', adapt: adaptUfcFight },
   { league: 'f1', sportKey: 'f1', adapt: adaptF1Session },
 ]

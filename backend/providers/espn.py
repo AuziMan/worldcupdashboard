@@ -1,10 +1,10 @@
 """Generic ESPN site-api client — undocumented endpoints that power espn.com.
 No auth, no published rate limit. Sport-aware via ESPN_SPORTS (base URLs +
 the standings rank-stat key, which differs by sport — soccer uses "rank",
-basketball and football use "playoffSeed"). Shared by four sport modules:
-sports/soccer.py (mls), sports/nba.py (nba), sports/nfl.py (nfl), and
-sports/ncaaf.py (ncaaf) — it's one HTTP client for four sport families on
-the same underlying API, not duplicated per sport.
+basketball and football use "playoffSeed"). Shared by five sport modules:
+sports/soccer.py (mls), sports/nba.py (nba), sports/nfl.py (nfl),
+sports/ncaaf.py (ncaaf), and sports/ncaam.py (ncaam) — it's one HTTP client
+for several sport families on the same underlying API, not duplicated per sport.
 
 College football (ncaaf) reuses "football"'s ESPN_SPORTS entry with
 code="college-football" for matches() only — its standings/teams/roster
@@ -12,12 +12,19 @@ shapes each differ enough from the generic parsing (and from NFL's own
 football_team_detail()) to need their own college_football_*() functions
 below; see each one's docstring for why.
 
+Men's college basketball (ncaam) reuses "basketball"'s ESPN_SPORTS entry with
+code="mens-college-basketball". Its scoreboard needs groups=50 (all of
+Division I) or ESPN returns only a couple of featured games per day, and its
+standings carry the same repeated-stat-names-per-split shape as college
+football — see college_basketball_*() below.
+
 Normalizes ESPN's JSON into the exact shape providers/football_data.py
 already returns, so routes/sports code doesn't need to know which provider
 served a given league.
 """
 
 import concurrent.futures
+import re
 from datetime import datetime, timedelta, timezone
 
 import requests
@@ -106,7 +113,7 @@ def _minute(status: dict) -> int | None:
     return int(clock) if clock.isdigit() else None
 
 
-def _quarter_clock(status: dict) -> str | None:
+def _quarter_clock(status: dict, halves: bool = False) -> str | None:
     """Format basketball/football's live status as "Q3 · 8:42" (or "OT ·
     8:42" for overtime, "2OT" and up beyond that). Unlike soccer's "45'"
     displayClock — a single elapsed-minute count `_minute()` above parses
@@ -120,12 +127,80 @@ def _quarter_clock(status: dict) -> str | None:
     period = status.get("period")
     if not period:
         return None
-    label = f"Q{period}" if period <= 4 else ("OT" if period == 5 else f"{period - 4}OT")
+    # College basketball plays two 20-minute halves, so period 3+ is overtime
+    # (not Q3) and the label is "H1"/"H2" rather than a quarter.
+    regulation = 2 if halves else 4
+    if period <= regulation:
+        label = f"{'H' if halves else 'Q'}{period}"
+    else:
+        label = "OT" if period == regulation + 1 else f"{period - regulation}OT"
     clock = status.get("displayClock")
     return f"{label} · {clock}" if clock else label
 
 
-def _scoreboard_day(base: str, code: str, date_str: str) -> list | None:
+# ESPN's round names for the NCAA men's tournament headline, e.g. "NCAA Men's
+# Basketball Championship - West Region - 1st Round" (the regionless rounds
+# are "... - Final Four" / "... - National Championship"). ESPN's "1st Round"
+# is the round of 64 and "2nd Round" the round of 32.
+_NCAA_TOURNEY_RE = re.compile(
+    r"^NCAA Men's Basketball Championship - (?:(\w+) Region - )?(.+)$"
+)
+_NCAA_TOURNEY_STAGES = {
+    "First Four": "FIRST_FOUR",
+    "1st Round": "ROUND_OF_64",
+    "2nd Round": "ROUND_OF_32",
+    "Sweet 16": "SWEET_16",
+    "Elite 8": "ELITE_8",
+    "Final Four": "FINAL_FOUR",
+    "National Championship": "FINAL",
+}
+
+
+def _ncaa_tournament_round(comp: dict) -> tuple[str, str | None] | None:
+    """(stage, region) if this competition is an NCAA tournament game, else
+    None. Conference tournaments, NIT and the CBC Crown share the postseason
+    but aren't part of the bracket, so they're deliberately not matched."""
+    for note in comp.get("notes") or []:
+        m = _NCAA_TOURNEY_RE.match(note.get("headline") or "")
+        if m and m.group(2) in _NCAA_TOURNEY_STAGES:
+            return _NCAA_TOURNEY_STAGES[m.group(2)], m.group(1)
+    return None
+
+
+def _slim_event(event: dict) -> dict:
+    """Keep only the fields matches() reads. A groups=50 college-basketball
+    day is ~190 KB of JSON, ~91 of them held at once while merging would be
+    far more memory than Render's free tier has to spare, so each day is
+    trimmed to what's needed the moment it arrives."""
+    comp = (event.get("competitions") or [{}])[0]
+    competitors = []
+    for c in comp.get("competitors", []):
+        team = c.get("team") or {}
+        competitors.append({
+            "homeAway": c.get("homeAway"),
+            "score": c.get("score"),
+            "curatedRank": c.get("curatedRank"),
+            "team": {
+                "id": team.get("id"),
+                "displayName": team.get("displayName"),
+                "shortDisplayName": team.get("shortDisplayName"),
+                "abbreviation": team.get("abbreviation"),
+                "logo": team.get("logo"),
+                "logos": (team.get("logos") or [])[:1],
+            },
+        })
+    return {
+        "id": event.get("id"),
+        "date": event.get("date"),
+        "competitions": [{
+            "status": comp.get("status", {}),
+            "competitors": competitors,
+            "notes": comp.get("notes") or [],
+        }],
+    }
+
+
+def _scoreboard_day(base: str, code: str, date_str: str, groups: str | None = None) -> list | None:
     # The broken range query this replaced (see matches() below) was observed
     # in production to hang for ~30s from Render's IP before failing, instead
     # of failing fast like it does from other networks — enough to trip
@@ -134,11 +209,15 @@ def _scoreboard_day(base: str, code: str, date_str: str) -> list | None:
     # ESPN endpoint behaving inconsistently by requester, one slow/failing day
     # out of the 91 in the window is swallowed here rather than allowed to
     # fail the whole fetch — better to show 90 days of matches than none.
+    url = f"{base}/{code}/scoreboard?dates={date_str}"
+    if groups:
+        url += f"&groups={groups}"
     try:
-        data = _get(f"{base}/{code}/scoreboard?dates={date_str}")
+        data = _get(url)
     except requests.exceptions.RequestException:
         return None  # failed day — callers flag the response as partial
-    return data.get("events", [])
+    events = data.get("events", [])
+    return [_slim_event(e) for e in events] if groups else events
 
 
 def _day_offsets(scope: str):
@@ -149,7 +228,19 @@ def _day_offsets(scope: str):
     return range(first, last + 1)
 
 
-def matches(sport: str, code: str, scope: str = "all") -> dict:
+def matches(
+    sport: str,
+    code: str,
+    scope: str = "all",
+    groups: str | None = None,
+    curated_rank: bool = False,
+) -> dict:
+    """`groups` is ESPN's scoreboard group filter (college basketball needs
+    "50" = all of Division I); `curated_rank` copies each competitor's AP
+    ranking (scoreboard `curatedRank`, 99 = unranked) onto the team as
+    "rank". For NCAA tournament games (curated_rank only) it instead sets
+    "stage"/"group" (round/region) and each team's "seed" — see
+    _ncaa_tournament_round()."""
     cfg = ESPN_SPORTS[sport]
     now = datetime.now(timezone.utc)
     # The scoreboard endpoint used to take one `dates=start-end` range query
@@ -187,7 +278,7 @@ def matches(sport: str, code: str, scope: str = "all") -> dict:
     partial = False
     with concurrent.futures.ThreadPoolExecutor(max_workers=10) as pool:
         per_day = pool.map(
-            lambda d: _scoreboard_day(cfg["base"], code, d), date_strs
+            lambda d: _scoreboard_day(cfg["base"], code, d, groups), date_strs
         )
         for events in per_day:
             if events is None:
@@ -225,16 +316,30 @@ def matches(sport: str, code: str, scope: str = "all") -> dict:
         # "Top 5th", so the frontend needs no sport-specific handling.
         is_quarter_sport = sport in ("basketball", "football")
 
+        home_team = _team(home.get("team", {}))
+        away_team = _team(away.get("team", {}))
+        # In an NCAA tournament game ESPN's curatedRank is the team's *seed*
+        # (1-16), not its AP rank — so it must not become a "rank" badge.
+        tourney = _ncaa_tournament_round(comp) if curated_rank else None
+        if curated_rank:
+            for side_team, side in ((home_team, home), (away_team, away)):
+                current = (side.get("curatedRank") or {}).get("current")
+                if tourney:
+                    if isinstance(current, int) and 1 <= current <= 16:
+                        side_team["seed"] = current
+                elif isinstance(current, int) and 1 <= current <= 25:
+                    side_team["rank"] = current
+
         results.append({
             "id": event.get("id"),
             "utcDate": event.get("date"),
             "status": status,
             "minute": _minute(raw_status) if status == "IN_PLAY" and not is_quarter_sport else None,
-            "period": _quarter_clock(raw_status) if status == "IN_PLAY" and is_quarter_sport else None,
-            "stage": None,
-            "group": None,
-            "homeTeam": _team(home.get("team", {})),
-            "awayTeam": _team(away.get("team", {})),
+            "period": _quarter_clock(raw_status, halves=code == COLLEGE_BASKETBALL_CODE) if status == "IN_PLAY" and is_quarter_sport else None,
+            "stage": tourney[0] if tourney else None,
+            "group": tourney[1] if tourney else None,
+            "homeTeam": home_team,
+            "awayTeam": away_team,
             "score": {"fullTime": {"home": score(home), "away": score(away)}},
         })
 
@@ -344,7 +449,11 @@ def _college_football_ap_ranks() -> dict:
     most fans mean by "the rankings", so that's the only one surfaced.
     Teams outside the top 25 (the overwhelming majority) simply get no
     "rank" key at all — there's no "NR" badge worth rendering for them."""
-    data = _get(COLLEGE_FOOTBALL_RANKINGS_URL)
+    return _ap_ranks(COLLEGE_FOOTBALL_RANKINGS_URL)
+
+
+def _ap_ranks(rankings_url: str) -> dict:
+    data = _get(rankings_url)
     ap_poll = next(
         (p for p in data.get("rankings", []) if p.get("name") == "AP Top 25"),
         None,
@@ -484,6 +593,103 @@ def college_football_team_detail(team_id) -> dict:
                 "weight": athlete.get("displayWeight"),
                 "stats": stats,
             })
+    return {"coach": None, "squad": squad}
+
+
+COLLEGE_BASKETBALL_CODE = "mens-college-basketball"
+COLLEGE_BASKETBALL_BASE = f"{ESPN_SPORTS['basketball']['base']}/{COLLEGE_BASKETBALL_CODE}"
+COLLEGE_BASKETBALL_STANDINGS_URL = (
+    f"{ESPN_SPORTS['basketball']['standings_base']}/{COLLEGE_BASKETBALL_CODE}/standings"
+)
+# ESPN's group id for all of NCAA Division I; without it the scoreboard
+# returns only a couple of featured games a day.
+COLLEGE_BASKETBALL_GROUPS = "50"
+
+
+def college_basketball_matches(scope: str = "all") -> dict:
+    return matches(
+        "basketball", COLLEGE_BASKETBALL_CODE, scope=scope,
+        groups=COLLEGE_BASKETBALL_GROUPS, curated_rank=True,
+    )
+
+
+def college_basketball_standings() -> dict:
+    """Same repeated-stat-names-per-record-split shape as college football
+    (see college_football_standings), so stats are keyed by `type` to get the
+    overall split rather than whichever split came last. One group per
+    conference; "position" is ESPN's in-conference seed. (~6 MB upstream —
+    cache.py gives this key a long TTL.)"""
+    data = _get(COLLEGE_BASKETBALL_STANDINGS_URL)
+    ap_ranks = _ap_ranks(f"{COLLEGE_BASKETBALL_BASE}/rankings")
+
+    groups = []
+    for name, entries in _walk_standings_groups(data):
+        table = []
+        for entry in entries:
+            stat_by_type = {s.get("type"): s for s in entry.get("stats", [])}
+            wins = int(float(stat_by_type.get("wins", {}).get("value") or 0))
+            losses = int(float(stat_by_type.get("losses", {}).get("value") or 0))
+            team = _team(entry.get("team", {}))
+            if team.get("id") in ap_ranks:
+                team["rank"] = ap_ranks[team["id"]]
+            table.append({
+                "position": int(float(stat_by_type.get("playoffseed", {}).get("value") or 0)),
+                "team": team,
+                "playedGames": wins + losses,
+                "won": wins,
+                "draw": 0,
+                "lost": losses,
+                "goalsFor": int(float(stat_by_type.get("pointsfor", {}).get("value") or 0)),
+                "goalsAgainst": int(float(stat_by_type.get("pointsagainst", {}).get("value") or 0)),
+                "goalDifference": int(float(stat_by_type.get("pointdifferential", {}).get("value") or 0)),
+                "points": wins,
+            })
+        table.sort(key=lambda row: (row["position"] or 999, -row["won"]))
+        groups.append({"group": name, "table": table})
+
+    return {"standings": groups}
+
+
+def college_basketball_teams() -> dict:
+    """/teams is Division I only for basketball (~365 teams), but defaults to
+    a 50-team page — limit=500 gets them all in one request."""
+    data = _get(f"{COLLEGE_BASKETBALL_BASE}/teams?limit=500")
+    sports_list = data.get("sports") or [{}]
+    leagues = (sports_list[0].get("leagues") or [{}])
+    ap_ranks = _ap_ranks(f"{COLLEGE_BASKETBALL_BASE}/rankings")
+    team_list = []
+    for t in leagues[0].get("teams", []):
+        team = _team(t.get("team", {}))
+        if team.get("id") in ap_ranks:
+            team["rank"] = ap_ranks[team["id"]]
+        team_list.append(team)
+    team_list.sort(key=lambda t: t.get("name") or "")
+    return {"teams": team_list}
+
+
+def college_basketball_team_detail(team_id) -> dict:
+    """Flat roster like the NBA's, but a college athlete's useful label is
+    class year (Freshman/Sophomore/...), surfaced as "Class"."""
+    data = _get(f"{COLLEGE_BASKETBALL_BASE}/teams/{team_id}/roster")
+    squad = []
+    for athlete in data.get("athletes", []):
+        experience = athlete.get("experience") or {}
+        stats = {}
+        if experience.get("displayValue"):
+            stats["Class"] = experience["displayValue"]
+        squad.append({
+            "id": athlete.get("id"),
+            "name": athlete.get("displayName"),
+            "position": (athlete.get("position") or {}).get("displayName"),
+            "photo": (athlete.get("headshot") or {}).get("href"),
+            "jersey": athlete.get("jersey"),
+            "age": athlete.get("age"),
+            "dateOfBirth": athlete.get("dateOfBirth"),
+            "nationality": (athlete.get("birthPlace") or {}).get("country"),
+            "height": athlete.get("displayHeight"),
+            "weight": athlete.get("displayWeight"),
+            "stats": stats,
+        })
     return {"coach": None, "squad": squad}
 
 

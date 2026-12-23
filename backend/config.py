@@ -33,6 +33,9 @@ CACHE_TTL_LIVE = timedelta(seconds=60)
 # upstream load on Render's free tier (UFC's "later" alone is 178 requests).
 CACHE_TTL_LATER = timedelta(minutes=10)
 CACHE_TTL_PAST = timedelta(minutes=60)
+# Men's college basketball's standings (~6 MB) and teams (~1.4 MB) upstream
+# payloads are far too heavy to re-pull every minute; both change slowly.
+CACHE_TTL_BULK = timedelta(minutes=15)
 # A response with a failed upstream day in it (see "partial" in
 # providers/espn.py) is only trusted this long, whatever slice it is.
 CACHE_TTL_PARTIAL = timedelta(seconds=15)

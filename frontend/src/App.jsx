@@ -6,6 +6,7 @@ import Standings from './components/Standings'
 import MatchModal from './components/MatchModal'
 import AdminPanel from './components/AdminPanel'
 import BracketView from './components/BracketView'
+import MarchMadnessBracket from './components/MarchMadnessBracket'
 import HomePage from './components/HomePage'
 import ComingSoonPage from './components/ComingSoonPage'
 import TeamsView from './components/TeamsView'
@@ -109,6 +110,18 @@ const NCAAF_LEAGUE = {
   tabs: ['Matches', 'Teams', 'Standings'],
   attribution: 'ESPN',
   accent: '#8B2323',
+}
+
+const NCAAM_LEAGUE = {
+  label: 'NCAAM',
+  name: "NCAA Men's Basketball",
+  subtitle: 'Division I · USA',
+  logo: SPORTS.ncaam.logo,
+  // 'Bracket' only shows once NCAA Tournament games exist (see
+  // SingleSportDashboard) — March Madness, not year-round.
+  tabs: ['Matches', 'Teams', 'Standings', 'Bracket'],
+  attribution: 'ESPN',
+  accent: '#E8710A',
 }
 
 const UFC_LEAGUE = {
@@ -286,16 +299,21 @@ function SoccerDashboard({ onHome }) {
 }
 
 function SingleSportDashboard({ leagueKey, config, onHome }) {
-  const [tab, setTab] = useState('Matches')
+  const [selectedTab, setTab] = useState('Matches')
   const [selectedMatch, setSelectedMatch] = useState(null)
   const { matches, standings, standingsError, loading, error, lastFetched, isStale, isLiveMode, refresh } = useLeagueData(leagueKey)
+  // A Bracket tab only exists while the data has tournament games (the
+  // backend tags them with a `stage`); if it disappears, fall back to Matches.
+  const hasBracket = Boolean(matches?.matches?.some(m => m.stage))
+  const tabs = config.tabs.filter(t => t !== 'Bracket' || hasBracket)
+  const tab = tabs.includes(selectedTab) ? selectedTab : 'Matches'
 
   return (
     <div className={`app${isStale ? ' app--stale' : ''}`} style={{ '--league-accent': config.accent }}>
       <Header league={config} lastFetched={lastFetched} isStale={isStale} onRefresh={refresh} loading={loading} onHome={onHome} />
 
       <nav className="tab-nav">
-        {config.tabs.map(t => (
+        {tabs.map(t => (
           <button
             key={t}
             className={`tab-btn ${tab === t ? 'tab-btn--active' : ''}`}
@@ -345,6 +363,10 @@ function SingleSportDashboard({ leagueKey, config, onHome }) {
 
         {!loading && standings && tab === 'Teams' && (
           <TeamsView matches={matches} standings={standings} league={leagueKey} />
+        )}
+
+        {!loading && matches && tab === 'Bracket' && (
+          <MarchMadnessBracket matches={matches} onSelectMatch={setSelectedMatch} />
         )}
       </main>
 
@@ -518,7 +540,7 @@ function F1Dashboard({ onHome }) {
 
 function sportFromHash() {
   const value = window.location.hash.slice(1)
-  return ['soccer', 'mlb', 'nba', 'nfl', 'ncaaf', 'ufc', 'f1'].includes(value) ? value : null
+  return ['soccer', 'mlb', 'nba', 'nfl', 'ncaaf', 'ncaam', 'ufc', 'f1'].includes(value) ? value : null
 }
 
 export default function App() {
@@ -555,6 +577,7 @@ export default function App() {
   if (sport === 'nba') return <SingleSportDashboard leagueKey="nba" config={NBA_LEAGUE} onHome={goHome} />
   if (sport === 'nfl') return <SingleSportDashboard leagueKey="nfl" config={NFL_LEAGUE} onHome={goHome} />
   if (sport === 'ncaaf') return <SingleSportDashboard leagueKey="ncaaf" config={NCAAF_LEAGUE} onHome={goHome} />
+  if (sport === 'ncaam') return <SingleSportDashboard leagueKey="ncaam" config={NCAAM_LEAGUE} onHome={goHome} />
   if (sport === 'ufc') return <UfcDashboard onHome={goHome} />
   if (sport === 'f1') return <F1Dashboard onHome={goHome} />
   return (

@@ -19,6 +19,7 @@ import persist
 from config import (
     CACHE_MAX_STALE,
     CACHE_MAX_STALE_LIVE,
+    CACHE_TTL_BULK,
     CACHE_TTL_DEFAULT,
     CACHE_TTL_LATER,
     CACHE_TTL_LIVE,
@@ -50,6 +51,8 @@ _LOCK_STRIPES = 32
 _locks = [threading.Lock() for _ in range(_LOCK_STRIPES)]
 _key_locks: dict = {}
 _key_locks_guard = threading.Lock()
+# Heavy, slow-moving upstream payloads (see CACHE_TTL_BULK in config.py).
+_BULK_KEYS = ("standings_ncaam", "teams_ncaam")
 _BOUNDED_PREFIXES = ("matches_", "standings_", "teams_")
 
 
@@ -80,6 +83,8 @@ def _ttl(key: str, data: dict):
             return CACHE_TTL_PAST
         if key.endswith("_later"):
             return CACHE_TTL_LATER
+    if key in _BULK_KEYS:
+        return CACHE_TTL_BULK
     return CACHE_TTL_DEFAULT
 
 
