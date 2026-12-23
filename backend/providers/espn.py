@@ -167,6 +167,35 @@ def _ncaa_tournament_round(comp: dict) -> tuple[str, str | None] | None:
     return None
 
 
+_NFL_PLAYOFF_RE = re.compile(r"^(AFC|NFC) (Wild Card|Divisional) Playoffs$")
+_NFL_CHAMPIONSHIP_RE = re.compile(r"^(AFC|NFC) Championship$")
+
+
+def _nfl_playoff_round(comp: dict) -> tuple[str, str | None] | None:
+    """(stage, conference) if this competition is an NFL playoff game, else
+    None. The Pro Bowl shares the postseason ("Pro Bowl Games") but isn't
+    part of the bracket, so it's deliberately not matched. Stages:
+    WILD_CARD / DIVISIONAL / CONFERENCE (conference = "AFC"/"NFC") and
+    SUPER_BOWL (no conference)."""
+    for note in comp.get("notes") or []:
+        headline = note.get("headline") or ""
+        m = _NFL_PLAYOFF_RE.match(headline)
+        if m:
+            return ("WILD_CARD" if m.group(2) == "Wild Card" else "DIVISIONAL"), m.group(1)
+        m = _NFL_CHAMPIONSHIP_RE.match(headline)
+        if m:
+            return "CONFERENCE", m.group(1)
+        if headline.startswith("Super Bowl"):
+            return "SUPER_BOWL", None
+    return None
+
+
+def _is_placeholder_team(team: dict) -> bool:
+    """ESPN lists future playoff rounds ahead of time with negative-id "TBD"
+    teams. Such a team is a slot, not a team."""
+    return str(team.get("id") or "").startswith("-") or team.get("displayName") == "TBD"
+
+
 def _slim_event(event: dict) -> dict:
     """Keep only the fields matches() reads. A groups=50 college-basketball
     day is ~190 KB of JSON, ~91 of them held at once while merging would be
@@ -234,13 +263,16 @@ def matches(
     scope: str = "all",
     groups: str | None = None,
     curated_rank: bool = False,
+    nfl_playoffs: bool = False,
 ) -> dict:
     """`groups` is ESPN's scoreboard group filter (college basketball needs
     "50" = all of Division I); `curated_rank` copies each competitor's AP
     ranking (scoreboard `curatedRank`, 99 = unranked) onto the team as
     "rank". For NCAA tournament games (curated_rank only) it instead sets
     "stage"/"group" (round/region) and each team's "seed" — see
-    _ncaa_tournament_round()."""
+    _ncaa_tournament_round(). `nfl_playoffs` likewise sets "stage"/"group"
+    (round/conference) for NFL playoff games — see _nfl_playoff_round(); seeds
+    aren't in the scoreboard, so nfl_matches() adds them afterwards."""
     cfg = ESPN_SPORTS[sport]
     now = datetime.now(timezone.utc)
     # The scoreboard endpoint used to take one `dates=start-end` range query
@@ -316,11 +348,22 @@ def matches(
         # "Top 5th", so the frontend needs no sport-specific handling.
         is_quarter_sport = sport in ("basketball", "football")
 
+        # A playoff game with TBD on both sides is just ESPN pre-listing a
+        # future round — if it counted as a real game the app would think the
+        # playoffs had started (hiding the run-in view, showing an empty
+        # bracket). One real team is kept: it means the round before finished.
+        if (
+            (curated_rank and _ncaa_tournament_round(comp))
+            or (nfl_playoffs and _nfl_playoff_round(comp))
+        ) and _is_placeholder_team(home.get("team", {})) and _is_placeholder_team(away.get("team", {})):
+            continue
+
         home_team = _team(home.get("team", {}))
         away_team = _team(away.get("team", {}))
         # In an NCAA tournament game ESPN's curatedRank is the team's *seed*
         # (1-16), not its AP rank — so it must not become a "rank" badge.
         tourney = _ncaa_tournament_round(comp) if curated_rank else None
+        playoff = _nfl_playoff_round(comp) if nfl_playoffs else None
         if curated_rank:
             for side_team, side in ((home_team, home), (away_team, away)):
                 current = (side.get("curatedRank") or {}).get("current")
@@ -336,8 +379,8 @@ def matches(
             "status": status,
             "minute": _minute(raw_status) if status == "IN_PLAY" and not is_quarter_sport else None,
             "period": _quarter_clock(raw_status, halves=code == COLLEGE_BASKETBALL_CODE) if status == "IN_PLAY" and is_quarter_sport else None,
-            "stage": tourney[0] if tourney else None,
-            "group": tourney[1] if tourney else None,
+            "stage": (tourney or playoff or (None, None))[0],
+            "group": (tourney or playoff or (None, None))[1],
             "homeTeam": home_team,
             "awayTeam": away_team,
             "score": {"fullTime": {"home": score(home), "away": score(away)}},
@@ -363,7 +406,7 @@ def standings(sport: str, code: str) -> dict:
             # Some sports (basketball, football) don't have a "points" stat that
             # means anything standard — wins is the closest sortable/displayable analog.
             points = wins if sport in ("basketball", "football") else int(stats.get("points", 0))
-            table.append({
+            row = {
                 "position": int(stats.get(cfg["rank_key"], 0)),
                 "team": _team(entry.get("team", {})),
                 "playedGames": int(stats.get("gamesPlayed") or (wins + losses)),
@@ -374,7 +417,16 @@ def standings(sport: str, code: str) -> dict:
                 "goalsAgainst": int(stats.get("pointsAgainst", 0)),
                 "goalDifference": int(stats.get("pointDifferential", 0)),
                 "points": points,
-            })
+            }
+            # ESPN's official playoff status ("Clinched Division", "Eliminated
+            # from Playoff Contention", ...) — absent until the season is far
+            # enough along that something is decided. Surfaced verbatim: we
+            # never derive tiebreaker-dependent clinching ourselves.
+            clinch = next((s for s in entry.get("stats", []) if s.get("name") == "clincher"), None)
+            if clinch and clinch.get("displayValue"):
+                row["clincher"] = clinch["displayValue"]
+                row["clincherLabel"] = clinch.get("description")
+            table.append(row)
         table.sort(key=lambda row: row["position"])
         groups.append({"group": child.get("name"), "table": table})
 
@@ -544,6 +596,59 @@ def college_football_teams() -> dict:
                     team["rank"] = ap_ranks[team["id"]]
                 seen[team["id"]] = team
     return {"teams": sorted(seen.values(), key=lambda t: t.get("name") or "")}
+
+
+def nfl_standings() -> dict:
+    """standings() plus each team's `division` ("AFC East", ...). The default
+    standings endpoint is conference-level only, but the playoff math needs
+    divisions (4 division winners are guaranteed spots); ESPN's `level=3`
+    variant is the same payload broken out by division, so one extra small
+    request builds team id -> division. If it fails the rows just lack
+    `division` and the frontend skips the clinch math."""
+    data = standings("football", "nfl")
+    try:
+        cfg = ESPN_SPORTS["football"]
+        divisions = _get(f"{cfg['standings_base']}/nfl/standings?level=3")
+    except requests.exceptions.RequestException:
+        return data
+    division_of = {}
+    for conference in divisions.get("children", []):
+        for division in conference.get("children", []):
+            for entry in (division.get("standings") or {}).get("entries", []):
+                team_id = (entry.get("team") or {}).get("id")
+                if team_id:
+                    division_of[team_id] = division.get("name")
+    for group in data["standings"]:
+        for row in group["table"]:
+            if row["team"]["id"] in division_of:
+                row["division"] = division_of[row["team"]["id"]]
+    return data
+
+
+def nfl_matches(scope: str = "all") -> dict:
+    """matches() plus, when any NFL playoff game is in the slice, each of its
+    teams' playoff seed (1-7) from the standings' `playoffSeed` — the
+    scoreboard carries no seeds. One extra request, and only for slices that
+    contain playoff games; a standings failure just leaves seeds off."""
+    data = matches("football", "nfl", scope=scope, nfl_playoffs=True)
+    playoff_games = [m for m in data["matches"] if m.get("stage")]
+    if not playoff_games:
+        return data
+    try:
+        seeds = {
+            row["team"]["id"]: row["position"]
+            for group in standings("football", "nfl")["standings"]
+            for row in group["table"]
+            if 1 <= row["position"] <= 7
+        }
+    except requests.exceptions.RequestException:
+        return data
+    for game in playoff_games:
+        for side in ("homeTeam", "awayTeam"):
+            team = game.get(side) or {}
+            if team.get("id") in seeds:
+                team["seed"] = seeds[team["id"]]
+    return data
 
 
 def college_football_matches(scope: str = "all") -> dict:

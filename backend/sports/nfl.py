@@ -20,13 +20,11 @@ LEAGUES = {
 
 
 def fetch_matches(league: str = "nfl", scope: str = "all") -> dict:
-    cfg = LEAGUES[league]
-    return espn.matches(cfg["sport"], cfg["code"], scope=scope)
+    return espn.nfl_matches(scope=scope)
 
 
 def fetch_standings(league: str = "nfl") -> dict:
-    cfg = LEAGUES[league]
-    return espn.standings(cfg["sport"], cfg["code"])
+    return espn.nfl_standings()
 
 
 def fetch_teams(league: str = "nfl") -> dict:

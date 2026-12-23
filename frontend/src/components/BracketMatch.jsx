@@ -45,7 +45,7 @@ function BracketMatch({ match, onClick }) {
 
   return (
     <div
-      className={`bm ${isLive ? 'bm--live' : ''} ${isFinished ? 'bm--finished' : ''}`}
+      className={`bm ${isLive ? 'bm--live' : ''} ${isFinished ? 'bm--finished' : ''} ${match.projected ? 'bm--projected' : ''}`}
       style={cardStyle}
       onClick={onClick}
       role="button"
@@ -71,6 +71,8 @@ function BracketMatch({ match, onClick }) {
         >
           Reveal score
         </button>
+      ) : match.projected ? (
+        <div className="bm-kickoff">If the season ended today</div>
       ) : !showScore && (
         <div className="bm-kickoff">{dateStr} · {timeStr}</div>
       )}
