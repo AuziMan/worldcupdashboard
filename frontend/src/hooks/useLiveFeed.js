@@ -60,11 +60,11 @@ function deriveGamesBySport(gamesByLeague) {
 // otherwise have to fan out across 91–226 days, see providers/espn.py's
 // _day_offsets()), then "soon" (the next two days), then "later" (the
 // rest of the window) fill in quietly right after, per league, each once the
-// previous wave for that league has landed. There's no "past" wave:
-// lib/liveFeed.js's selectFeatured/selectWheelGames/selectRailGames only
-// ever look at live-or-upcoming games, so fetching finished games here
-// would just be wasted work — the dashboards' own Past tab still gets the
-// full history from the unscoped endpoint.
+// previous wave for that league has landed. There's no separate "past" wave:
+// the homepage's Final scores section (lib/homeAgenda.js) only needs games
+// from the last ~30 hours, and the "today" slice already covers yesterday +
+// today (backend/scopes.py's TODAY_LOOKBACK_DAYS). The dashboards' own Past
+// tab still gets the full history from the unscoped endpoint.
 //
 // Unlike useLeagueData's single-league all-or-nothing load, each league's
 // "today" games land in state as soon as THAT league's own request

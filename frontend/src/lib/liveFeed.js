@@ -1,11 +1,16 @@
 import { isLiveStatus, estimateSoccerMinute, effectiveStatus, formatEstimatedMinute } from './matchFormat'
 
-// Normalized shape every homepage component (ticker/wheel/rail/tile) reads,
-// regardless of which backend provider the game came from:
-//   { id, sportKey, leagueKey, status, utcDate, isLive,
+// Normalized shape every homepage component (agenda/tile) reads, regardless of
+// which backend provider the game came from:
+//   { id, sportKey, leagueKey, leagueLabel, status, utcDate, isLive, isFinal,
+//     home, away, homeScore, awayScore,            // team objects + scores (soccer/MLB/NBA/NFL/NCAA)
 //     labelLeft, labelRight, imageLeft, imageRight, scoreText, statusText }
 // labelRight/imageRight are null for F1 (one session, no "away" side) —
 // that's the only conditional renderers need (paired vs. single-entity).
+// UFC adds winner ('left' | 'right' | null) and resultText (method of victory).
+// home/away are null for UFC/F1: there's no team to favorite.
+
+const LEAGUE_LABELS = { epl: 'EPL', laliga: 'La Liga', mls: 'MLS' }
 
 export function adaptStandardMatch(match, sportKey, leagueKey) {
   const { id, utcDate, homeTeam, awayTeam, score, minute, period } = match
@@ -21,13 +26,23 @@ export function adaptStandardMatch(match, sportKey, leagueKey) {
   const approx = minute == null && status !== 'PAUSED'
   const elapsedText = elapsed == null ? null : `${approx ? '~' : ''}${approx ? formatEstimatedMinute(elapsed) : elapsed}′`
 
+  const isFinal = status === 'FINISHED' || status === 'AWARDED'
+
   return {
     id: `${leagueKey}-${id}`,
     sportKey,
     leagueKey,
+    leagueLabel: LEAGUE_LABELS[leagueKey] || leagueKey.toUpperCase(),
     status,
     utcDate: kickoff,
     isLive: live,
+    isFinal,
+    // Team objects (id/name/crest) so the agenda can star a team and match it
+    // against favorites; null for UFC/F1, which have no favoritable "team".
+    home: homeTeam?.id ? homeTeam : null,
+    away: awayTeam?.id ? awayTeam : null,
+    homeScore: (live || isFinal) && hasScore ? homeScore : null,
+    awayScore: (live || isFinal) && hasScore ? awayScore : null,
     labelLeft: homeTeam?.shortName || homeTeam?.name || 'TBD',
     labelRight: awayTeam?.shortName || awayTeam?.name || 'TBD',
     imageLeft: homeTeam?.crest || null,
@@ -38,14 +53,25 @@ export function adaptStandardMatch(match, sportKey, leagueKey) {
 }
 
 export function adaptUfcFight(fight) {
-  const { id, utcDate, status, weightClass, fighter1, fighter2 } = fight
+  const { id, utcDate, status, weightClass, fighter1, fighter2, result } = fight
+  const isFinal = status === 'FINISHED'
+  const winnerId = isFinal ? result?.winnerId : null
   return {
     id: `ufc-${id}`,
     sportKey: 'ufc',
     leagueKey: 'ufc',
+    leagueLabel: 'UFC',
     status,
     utcDate: new Date(utcDate),
     isLive: isLiveStatus(status),
+    isFinal,
+    home: null,
+    away: null,
+    homeScore: null,
+    awayScore: null,
+    // Which side won, for the agenda's winner emphasis (UFC has no score).
+    winner: winnerId == null ? null : (winnerId === fighter1?.id ? 'left' : winnerId === fighter2?.id ? 'right' : null),
+    resultText: isFinal && result?.method ? result.method : null,
     labelLeft: fighter1?.shortName || fighter1?.name || 'TBD',
     labelRight: fighter2?.shortName || fighter2?.name || 'TBD',
     imageLeft: fighter1?.photo || null,
@@ -62,9 +88,15 @@ export function adaptF1Session(entry) {
     id: `f1-${id}`,
     sportKey: 'f1',
     leagueKey: 'f1',
+    leagueLabel: 'F1',
     status,
     utcDate: new Date(utcDate),
     isLive: isLiveStatus(status),
+    isFinal: status === 'FINISHED',
+    home: null,
+    away: null,
+    homeScore: null,
+    awayScore: null,
     labelLeft: meetingName ? `${name} — ${meetingName}` : name,
     labelRight: null,
     imageLeft: circuitImage || countryFlag || null,
@@ -93,19 +125,32 @@ export function selectFeatured(games) {
   return upcoming[0] || null
 }
 
-// Every live game across every sport; if nothing is live anywhere, the next
-// several upcoming games instead (soonest first).
-export function selectWheelGames(games, cap = 10) {
-  const live = games.filter(g => g.isLive)
-  if (live.length) return live
-  return games.filter(isUpcomingGame).sort(byUtcDateAsc).slice(0, cap)
+// Local-time labels. Everything the homepage shows is in the viewer's own
+// time zone — the backend sends UTC.
+export function formatTime(date) {
+  return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 }
 
-// One sport's live games, else its soonest upcoming ones.
-export function selectRailGames(games, cap = 6) {
-  const live = games.filter(g => g.isLive)
-  if (live.length) return live.slice(0, cap)
-  return games.filter(isUpcomingGame).sort(byUtcDateAsc).slice(0, cap)
+function startOfDay(date) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate())
+}
+
+// Whole local calendar days from `now` to `date` (0 today, 1 tomorrow, -1 yesterday).
+export function dayOffset(date, now = new Date()) {
+  return Math.round((startOfDay(date) - startOfDay(now)) / 86400000)
+}
+
+// "Today 6:00 PM" | "Tomorrow 7:15 PM" | "Sat 6:30 AM"
+export function formatWhen(date, now = new Date()) {
+  const offset = dayOffset(date, now)
+  const day = offset === 0
+    ? 'Today'
+    : offset === 1
+      ? 'Tomorrow'
+      : offset === -1
+        ? 'Yesterday'
+        : date.toLocaleDateString([], { weekday: 'short' })
+  return `${day} ${formatTime(date)}`
 }
 
 // "Arsenal 2–1 Chelsea" | "Pereira vs Ankalaev" | "Qualifying — Las Vegas GP"
@@ -115,16 +160,9 @@ export function pairText(game) {
   return `${game.labelLeft} vs ${game.labelRight}`
 }
 
-function formatKickoff(date) {
-  const time = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  const sameDay = date.toDateString() === new Date().toDateString()
-  if (sameDay) return time
-  return `${date.toLocaleDateString([], { weekday: 'short' })} ${time}`
-}
-
-// "Arsenal 2–1 Chelsea · 67′" | "Next: Sun 1:00 PM" | "No games today"
+// Sport tile line: "Butler vs Marquette · Today 12:00 PM" | "Hawks 54–51 Pistons · Q2 4:12" | "No games today"
 export function formatHeadline(game) {
   if (!game) return 'No games today'
   if (game.isLive) return [pairText(game), game.statusText].filter(Boolean).join(' · ')
-  return `Next: ${formatKickoff(game.utcDate)}`
+  return `${pairText(game)} · ${formatWhen(game.utcDate)}`
 }
