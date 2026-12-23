@@ -91,17 +91,30 @@ export function buildAgenda(games, { sportKey = 'all', isFavoriteGame = () => fa
   return groups
 }
 
-// Per-sport badge counts for the filter row: games in progress or still to
-// come (finals don't count — the badge answers "is there anything on?").
-export function countBySport(games, now = new Date()) {
+// Games per sport on the viewer's local calendar day: everything live, still
+// to come today, or already finished today. Finals count so a sport doesn't
+// slide down the filter row as its evening games end. Drives both the filter
+// badges and their order (see orderSportsByActivity).
+export function countTodayBySport(games, now = new Date()) {
   const counts = {}
   const seen = new Set()
   for (const g of games) {
     if (seen.has(g.id)) continue
     seen.add(g.id)
-    if (g.isLive || (isUpcomingGame(g) && dayOffset(g.utcDate, now) <= HORIZON_DAYS)) {
+    const today = dayOffset(g.utcDate, now) === 0
+    if (g.isLive || (today && (g.isFinal || isUpcomingGame(g)))) {
       counts[g.sportKey] = (counts[g.sportKey] || 0) + 1
     }
   }
   return counts
+}
+
+// Busiest sport first. Ties (including every sport with nothing today) keep the
+// caller's order — the user's own sport order from useSportOrder — so the row
+// only moves when counts actually differ.
+export function orderSportsByActivity(order, counts) {
+  return order
+    .map((key, index) => ({ key, index }))
+    .sort((a, b) => (counts[b.key] || 0) - (counts[a.key] || 0) || a.index - b.index)
+    .map(x => x.key)
 }

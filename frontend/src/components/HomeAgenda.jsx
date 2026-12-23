@@ -1,8 +1,8 @@
 /* eslint-disable react/prop-types */
-import { useMemo, useState } from 'react'
-import { LayoutGrid } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight, LayoutGrid } from 'lucide-react'
 import { SPORTS } from '@/lib/sports'
-import { buildAgenda, countBySport } from '@/lib/homeAgenda'
+import { buildAgenda, countTodayBySport, orderSportsByActivity } from '@/lib/homeAgenda'
 import { useFavorites } from '@/providers/FavoritesProvider'
 import AgendaRow from './AgendaRow'
 import SpoilerToggle from './SpoilerToggle'
@@ -10,6 +10,63 @@ import SpoilerToggle from './SpoilerToggle'
 // Rows shown per section before a "Show all" button — a full college
 // basketball Saturday is 50+ games, and My teams / Live must stay on screen.
 const SECTION_CAP = 8
+const NUDGE_KEY = 'gamefold-pills-nudged'
+
+function prefersReducedMotion() {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+}
+
+// Tracks whether the sport-pill row has more to scroll in either direction,
+// drives the edge arrows, and gives the row one gentle nudge per session the
+// first time it turns out to overflow — a cue that works on touch screens,
+// where there's no hover or visible scrollbar.
+function useScrollCues(ref, dependency) {
+  const [cues, setCues] = useState({ left: false, right: false })
+
+  const update = useCallback(() => {
+    const el = ref.current
+    if (!el) return
+    const left = el.scrollLeft > 4
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4
+    setCues(prev => (prev.left === left && prev.right === right ? prev : { left, right }))
+  }, [ref])
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return undefined
+    update()
+    el.addEventListener('scroll', update, { passive: true })
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    return () => {
+      el.removeEventListener('scroll', update)
+      observer.disconnect()
+    }
+  }, [ref, update, dependency])
+
+  const canNudge = cues.right
+  useEffect(() => {
+    const el = ref.current
+    if (!canNudge || !el || prefersReducedMotion()) return undefined
+    try {
+      if (sessionStorage.getItem(NUDGE_KEY)) return undefined
+      sessionStorage.setItem(NUDGE_KEY, '1')
+    } catch {
+      return undefined // storage blocked: skip the nudge rather than repeat it every load
+    }
+    const out = setTimeout(() => el.scrollTo({ left: 56, behavior: 'smooth' }), 700)
+    const back = setTimeout(() => el.scrollTo({ left: 0, behavior: 'smooth' }), 1400)
+    return () => { clearTimeout(out); clearTimeout(back) }
+  }, [canNudge, ref])
+
+  function scrollBy(direction) {
+    const el = ref.current
+    if (!el) return
+    el.scrollBy({ left: direction * el.clientWidth * 0.7, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+  }
+
+  return { cues, scrollBy }
+}
 
 function AgendaSection({ group, onSelectSport }) {
   const [expanded, setExpanded] = useState(false)
@@ -41,6 +98,7 @@ function AgendaSection({ group, onSelectSport }) {
 // sport and never a finished score.
 export default function HomeAgenda({ order, games, loadingSports, loading, error, onSelectSport }) {
   const [sportKey, setSportKey] = useState('all')
+  const filterRef = useRef(null)
   const { favorites, isFavorite } = useFavorites()
 
   const groups = useMemo(
@@ -53,7 +111,9 @@ export default function HomeAgenda({ order, games, loadingSports, loading, error
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [games, sportKey, favorites]
   )
-  const counts = useMemo(() => countBySport(games), [games])
+  const counts = useMemo(() => countTodayBySport(games), [games])
+  const chipOrder = useMemo(() => orderSportsByActivity(order, counts), [order, counts])
+  const { cues, scrollBy } = useScrollCues(filterRef, chipOrder.join())
   const totalCount = Object.values(counts).reduce((a, b) => a + b, 0)
 
   const stillLoading = sportKey === 'all' ? loadingSports.size > 0 : loadingSports.has(sportKey)
@@ -66,8 +126,14 @@ export default function HomeAgenda({ order, games, loadingSports, loading, error
         <SpoilerToggle />
       </div>
 
-      <div className="agenda-filter" role="group" aria-label="Filter by sport">
-        {['all', ...order].map(key => {
+      <div className="agenda-filter-wrap">
+      {cues.left && (
+        <button type="button" className="agenda-filter-arrow agenda-filter-arrow--left" aria-label="Show earlier sports" onClick={() => scrollBy(-1)}>
+          <ChevronLeft aria-hidden="true" />
+        </button>
+      )}
+      <div className="agenda-filter" role="group" aria-label="Filter by sport" ref={filterRef}>
+        {['all', ...chipOrder].map(key => {
           const active = sportKey === key
           const count = key === 'all' ? totalCount : counts[key] || 0
           return (
@@ -95,6 +161,12 @@ export default function HomeAgenda({ order, games, loadingSports, loading, error
             </button>
           )
         })}
+      </div>
+      {cues.right && (
+        <button type="button" className="agenda-filter-arrow agenda-filter-arrow--right" aria-label="Show more sports" onClick={() => scrollBy(1)}>
+          <ChevronRight aria-hidden="true" />
+        </button>
+      )}
       </div>
 
       {favorites.length === 0 && !error && (
