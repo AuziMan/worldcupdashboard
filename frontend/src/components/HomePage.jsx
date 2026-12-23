@@ -3,14 +3,12 @@ import { useState } from 'react'
 import { ArrowLeftRight, Check, ChevronLeft, ChevronRight } from 'lucide-react'
 import ThemeToggle from './ThemeToggle'
 import BrandMark from './BrandMark'
-import LiveTicker from './LiveTicker'
-import LiveWheel from './LiveWheel'
-import SportGameRail from './SportGameRail'
+import HomeAgenda from './HomeAgenda'
 import StaleBanner from './StaleBanner'
 import { SPORTS } from '@/lib/sports'
 import { useSportOrder } from '@/hooks/useSportOrder'
 import { useLiveFeed } from '@/hooks/useLiveFeed'
-import { selectFeatured, selectWheelGames, formatHeadline } from '@/lib/liveFeed'
+import { selectFeatured, formatHeadline } from '@/lib/liveFeed'
 import { Tooltip } from './ui/Tooltip'
 
 const SPORT_KEYS = Object.keys(SPORTS)
@@ -112,12 +110,16 @@ export default function HomePage({ onSelectSport }) {
       <section className="welcome-content">
         {isStale && <StaleBanner lastFetched={lastFetched} />}
 
-        <LiveTicker order={order} gamesBySport={gamesBySport} loadingSports={loadingSports} onSelectSport={onSelectSport} loading={loading} />
+        <HomeAgenda
+          order={order}
+          games={games}
+          loadingSports={loadingSports}
+          loading={loading}
+          error={error}
+          onSelectSport={onSelectSport}
+        />
 
-        <LiveWheel games={selectWheelGames(games)} onSelectSport={onSelectSport} loading={loading} error={error} />
-
-        <SportGameRail order={order} gamesBySport={gamesBySport} loadingSports={loadingSports} onSelectSport={onSelectSport} />
-
+        <h2 className="sport-grid-heading">Open a sport</h2>
         <div className="sport-grid" aria-label="Choose a sport">
           {order.map((key, i) => (
             <SportTile

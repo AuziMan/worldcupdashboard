@@ -234,225 +234,448 @@ span {
   height: 1.1rem;
 }
 
-/* Headline band — a dark strip that now carries an auto-scrolling live
-   ticker instead of a static "Choose your arena" headline; the sport grid
-   below, and the wheel/rail above it, are the real visual lead. */
-.welcome-ticker {
-  padding: clamp(0.65rem, 1.6vw, 0.9rem) 0;
-  overflow: hidden;
-  background: var(--ds-color-bg-inverse);
-  border-radius: var(--ds-radius-lg);
-}
-
-.welcome-ticker-loading {
-  padding: 0 clamp(1.25rem, 3.5vw, 2rem);
-  color: var(--ds-color-text-inverse);
-  font-size: 0.8rem;
-  font-weight: 600;
-}
-
-.welcome-ticker-track {
-  display: inline-flex;
-  /* Content is rendered twice (see LiveTicker.jsx) so this loop never gaps. */
-  animation: marquee-scroll 32s linear infinite;
-}
-
-/* The reduced-motion story for every marquee here (this track, plus
-   .live-wheel-track below) is handled by the existing global
-   `@media (prefers-reduced-motion: reduce)` rule further down this file —
-   it forces a near-zero animation-duration/iteration-count on everything,
-   which freezes these loops on their first frame. No bespoke override
-   needed here. */
-.welcome-ticker:hover .welcome-ticker-track,
-.welcome-ticker:focus-within .welcome-ticker-track {
-  animation-play-state: paused;
-}
-
-.welcome-ticker-item {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0 clamp(1.25rem, 3.5vw, 2rem);
-  border-right: 1px solid color-mix(in srgb, var(--ds-color-text-inverse) 18%, transparent);
-  color: var(--ds-color-text-inverse);
-  font-size: 0.82rem;
-  text-align: left;
-  white-space: nowrap;
-}
-
-.welcome-ticker-sport {
-  color: var(--sport-accent, var(--ds-color-brand));
-  font-family: var(--ds-font-display);
-  font-weight: 800;
-  font-size: 0.68rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.welcome-ticker-headline {
-  font-weight: 600;
-}
-
-@keyframes marquee-scroll {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(-50%);
-  }
-}
-
-.live-wheel {
-  margin-top: clamp(1.25rem, 3vw, 2rem);
-  overflow: hidden;
-}
-
-.live-wheel--empty {
-  color: var(--ds-color-text-tertiary);
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-
-.live-wheel-track {
-  display: inline-flex;
-  gap: 0.9rem;
-  padding: 0.15rem 0.15rem 0.6rem;
-  animation: marquee-scroll 36s linear infinite;
-}
-
-.live-wheel:hover .live-wheel-track,
-.live-wheel:focus-within .live-wheel-track {
-  animation-play-state: paused;
-}
-
-.live-wheel-card {
-  flex: none;
-  width: 15rem;
-  padding: 1rem 1.1rem;
-  text-align: left;
-  color: var(--ds-color-text-primary);
-  background: var(--ds-color-bg-surface);
-  border: 1px solid var(--ds-color-border-default);
-  border-top: 3px solid var(--sport-accent, var(--ds-color-brand));
-  border-radius: var(--ds-radius-md);
-  cursor: pointer;
-  transition: background var(--ds-duration-fast) ease;
-}
-
-.live-wheel-card:hover,
-.live-wheel-card:focus-visible {
-  background: var(--ds-color-brand-subtle);
-}
-
-.live-wheel-sport {
-  display: block;
-  margin-bottom: 0.4rem;
-  color: var(--sport-accent, var(--ds-color-brand));
-  font-family: var(--ds-font-display);
-  font-weight: 800;
-  font-size: 0.66rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.live-wheel-pair {
-  display: block;
-  font-family: var(--ds-font-display);
-  font-weight: 700;
-  font-size: 0.98rem;
-  line-height: 1.25;
-}
-
-.live-wheel-status {
-  display: block;
-  margin-top: 0.35rem;
-  color: var(--ds-color-text-secondary);
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.sport-rail {
+/* Homepage agenda (HomeAgenda.jsx / AgendaRow.jsx): every sport's live,
+   upcoming and just-finished games in one time-ordered list, favorites first.
+   League/sport text uses a mix of the sport accent and the theme's text color
+   so dark accents (MLB/NFL navy) stay readable on the dark theme. */
+.agenda {
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
-  margin-top: clamp(1.25rem, 3vw, 2rem);
+  gap: 1.1rem;
+  /* .welcome-content is a grid; without this its track grows to the filter
+     row's full width instead of letting the row scroll. */
+  min-width: 0;
 }
 
-.sport-rail-cards {
+.agenda-top {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
   flex-wrap: wrap;
-  gap: 0.6rem;
 }
 
-.sport-rail-message {
-  color: var(--ds-color-text-tertiary);
-  font-size: 0.85rem;
-  font-weight: 600;
+.agenda-title {
+  margin: 0;
+  font-family: var(--ds-font-display);
+  font-size: clamp(1.4rem, 3.4vw, 1.9rem);
+  letter-spacing: var(--ds-tracking-display);
 }
 
-.game-chip {
-  flex: 1 1 11rem;
-  max-width: 14rem;
-  padding: 0.65rem 0.85rem;
-  text-align: left;
+.agenda-filter {
+  display: flex;
+  gap: 0.5rem;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  padding-bottom: 0.15rem;
+}
+
+.agenda-filter > * {
+  scroll-snap-align: start;
+}
+
+.agenda-filter-wrap {
+  position: relative;
+  min-width: 0;
+}
+
+/* Edge arrows appear only while there's more to scroll in that direction. Each
+   sits on a fade so chips dissolve under it instead of being cut off. */
+.agenda-filter-arrow {
+  position: absolute;
+  top: 0;
+  bottom: 0.15rem;
+  z-index: 3;
+  width: 3.25rem;
+  display: flex;
+  align-items: center;
+  padding: 0;
   color: var(--ds-color-text-primary);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.agenda-filter-arrow--left {
+  left: 0;
+  justify-content: flex-start;
+  background: linear-gradient(to right, var(--ds-color-bg-canvas) 45%, transparent);
+}
+
+.agenda-filter-arrow--right {
+  right: 0;
+  justify-content: flex-end;
+  background: linear-gradient(to left, var(--ds-color-bg-canvas) 45%, transparent);
+}
+
+.agenda-filter-arrow svg {
+  box-sizing: content-box;
+  width: 1.1rem;
+  height: 1.1rem;
+  padding: 0.4rem;
   background: var(--ds-color-bg-surface);
   border: 1px solid var(--ds-color-border-default);
-  border-radius: var(--ds-radius-md);
-  cursor: pointer;
-  transition: background var(--ds-duration-fast) ease;
+  border-radius: 50%;
 }
 
-.game-chip:hover,
-.game-chip:focus-visible {
-  background: var(--ds-color-brand-subtle);
+.agenda-filter-arrow:hover svg {
+  border-color: var(--ds-color-text-primary);
 }
 
-.game-chip-pair {
-  display: block;
-  font-weight: 700;
-  font-size: 0.85rem;
-}
-
-.game-chip-status {
-  display: block;
-  margin-top: 0.25rem;
-  color: var(--ds-color-text-secondary);
-  font-size: 0.72rem;
-  font-weight: 600;
-}
-
-.sport-bubbles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.sport-bubble {
-  padding: 0.45rem 0.95rem;
-  color: var(--ds-color-text-secondary);
+.agenda-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.75rem;
+  padding: 0 0.95rem;
+  color: var(--ds-color-text-primary);
   background: var(--ds-color-bg-surface);
   border: 1px solid var(--ds-color-border-default);
   border-radius: var(--ds-radius-full);
   font-family: var(--ds-font-display);
+  font-size: 0.88rem;
   font-weight: 700;
-  font-size: 0.78rem;
   cursor: pointer;
-  transition:
-    color var(--ds-duration-fast) ease,
-    background var(--ds-duration-fast) ease,
-    border-color var(--ds-duration-fast) ease;
+  transition: border-color var(--ds-duration-fast) ease;
 }
 
-.sport-bubble:hover {
-  border-color: var(--sport-accent, var(--ds-color-brand));
+.agenda-chip:hover {
+  border-color: var(--sport-accent, var(--ds-color-text-primary));
 }
 
-.sport-bubble--active {
-  color: var(--ds-color-on-brand);
-  background: var(--sport-accent, var(--ds-color-brand));
-  border-color: var(--sport-accent, var(--ds-color-brand));
+.agenda-chip--active {
+  color: var(--ds-color-text-inverse);
+  background: var(--ds-color-text-primary);
+  border-color: var(--ds-color-text-primary);
+}
+
+.agenda-chip-logo,
+.agenda-chip-icon {
+  flex: none;
+  width: 1.3rem;
+  height: 1.3rem;
+  margin-left: -0.2rem;
+  object-fit: contain;
+}
+
+.agenda-chip-count {
+  opacity: 0.7;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.agenda-hint,
+.agenda-empty,
+.agenda-loading-more {
+  margin: 0;
+  color: var(--ds-color-text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.agenda-empty {
+  padding: 2rem 1rem;
+  text-align: center;
+  border: 1px dashed var(--ds-color-border-default);
+  border-radius: var(--ds-radius-lg);
+}
+
+.agenda-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.agenda-section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.55rem;
+  padding: 0 0.15rem;
+}
+
+.agenda-section-head h2 {
+  margin: 0;
+  font-family: var(--ds-font-display);
+  font-size: 1rem;
+  letter-spacing: var(--ds-tracking-heading);
+}
+
+.agenda-section-head span {
+  color: var(--ds-color-text-secondary);
+  font-size: 0.82rem;
+}
+
+.agenda-section-count {
+  margin-left: auto;
+}
+
+.agenda-section--live .agenda-section-head h2 {
+  color: var(--ds-color-danger);
+}
+
+.agenda-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+  background: var(--ds-color-bg-surface);
+  border: 1px solid var(--ds-color-border-default);
+  border-radius: var(--ds-radius-lg);
+}
+
+.agenda-section--mine .agenda-list {
+  border-color: #f5b301;
+}
+
+.agenda-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.7rem 0.9rem;
+  border-bottom: 1px solid var(--ds-color-border-subtle);
+}
+
+.agenda-row:last-child {
+  border-bottom: 0;
+}
+
+.agenda-row:hover {
+  background: var(--ds-color-bg-subtle);
+}
+
+/* Full-bleed open button; every other child ignores the pointer except the
+   controls re-enabled below (same technique as .match-card). */
+.agenda-row-open {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.agenda-row > :not(.agenda-row-open) {
+  pointer-events: none;
+}
+
+.agenda-row .favorite-star,
+.agenda-row .agenda-reveal {
+  position: relative;
+  z-index: 2;
+  pointer-events: auto;
+}
+
+.agenda-when {
+  flex: 0 0 7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.agenda-lead {
+  font-family: var(--ds-font-display);
+  font-size: 0.95rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.agenda-row--live .agenda-lead {
+  color: var(--ds-color-danger);
+}
+
+.agenda-row--final .agenda-lead {
+  color: var(--ds-color-text-secondary);
+}
+
+.agenda-league {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.55rem 0.2rem 0.3rem;
+  color: color-mix(in srgb, var(--sport-accent) 35%, var(--ds-color-text-primary));
+  background: color-mix(in srgb, var(--sport-accent) 20%, transparent);
+  border-radius: var(--ds-radius-full);
+  font-family: var(--ds-font-display);
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.agenda-league-logo {
+  flex: none;
+  width: 1.4rem;
+  height: 1.4rem;
+  padding: 0.15rem;
+  background: #fff;
+  border-radius: 50%;
+  object-fit: contain;
+}
+
+.agenda-teams {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.agenda-side {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 2.5rem;
+}
+
+.agenda-side--dim {
+  color: var(--ds-color-text-secondary);
+}
+
+/* The star keeps its slot even when absent (UFC/F1) so names line up. The
+   button itself is 44px for touch; negative margins stop it adding row height. */
+.agenda-star-slot {
+  flex: none;
+  width: 1.5rem;
+  display: inline-flex;
+  justify-content: center;
+}
+
+.agenda-row .favorite-star {
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: -0.7rem;
+}
+
+.agenda-crest {
+  flex: none;
+  width: 2.2rem;
+  height: 2.2rem;
+  object-fit: contain;
+}
+
+.agenda-crest--photo {
+  object-fit: cover;
+  object-position: top;
+  border-radius: 50%;
+  background: var(--ds-color-bg-subtle);
+}
+
+.agenda-crest--placeholder {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ds-color-text-secondary);
+  background: var(--ds-color-bg-subtle);
+  border: 1px solid var(--ds-color-border-default);
+  border-radius: 50%;
+  font-family: var(--ds-font-display);
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.agenda-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--ds-font-display);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.agenda-score {
+  font-family: var(--ds-font-display);
+  font-size: 1.15rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.agenda-note {
+  flex: none;
+  max-width: 7rem;
+  text-align: right;
+  color: var(--ds-color-text-secondary);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.agenda-row--live .agenda-note {
+  color: var(--ds-color-danger);
+}
+
+.agenda-reveal {
+  min-height: 2.75rem;
+  padding: 0 0.8rem;
+  color: var(--ds-color-text-primary);
+  background: var(--ds-color-bg-subtle);
+  border: 1px solid var(--ds-color-border-default);
+  border-radius: var(--ds-radius-full);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.agenda-more,
+.agenda-open-sport {
+  min-height: 2.75rem;
+  color: var(--ds-color-text-primary);
+  background: transparent;
+  border: 1px solid var(--ds-color-border-default);
+  border-radius: var(--ds-radius-full);
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.agenda-more:hover,
+.agenda-open-sport:hover {
+  background: var(--ds-color-bg-subtle);
+}
+
+.agenda-more {
+  align-self: center;
+  padding: 0 1.2rem;
+}
+
+.agenda-open-sport {
+  align-self: flex-start;
+  padding: 0 1.2rem;
+}
+
+.sport-grid-heading {
+  margin: clamp(2rem, 4.5vw, 3rem) 0 0;
+  font-family: var(--ds-font-display);
+  font-size: 1.15rem;
+  letter-spacing: var(--ds-tracking-heading);
+}
+
+@media (max-width: 700px) {
+  .agenda-row {
+    gap: 0.65rem;
+    padding: 0.65rem 0.7rem;
+  }
+
+  .agenda-when {
+    flex-basis: 5.6rem;
+  }
+
+  .agenda-crest {
+    width: 1.9rem;
+    height: 1.9rem;
+  }
+
+  .agenda-note {
+    max-width: 5.2rem;
+  }
 }
 
 .sport-grid {
@@ -526,11 +749,13 @@ span {
 }
 
 .sport-tile-status {
-  color: var(--ds-color-brand);
-  font-size: 0.62rem;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  max-width: 100%;
+  padding: 0 0.75rem;
+  color: var(--ds-color-text-secondary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: balance;
 }
 
 .sport-tile--disabled .sport-tile-status {
@@ -3039,9 +3264,7 @@ body.team-roster-active .app {
 
 .app--stale .match-card--live,
 .app--stale .session-card.match-card--live,
-.welcome--stale .welcome-ticker,
-.welcome--stale .live-wheel-card,
-.welcome--stale .game-chip {
+.welcome--stale .agenda-row--live {
   opacity: 0.55;
   filter: grayscale(0.7);
 }
