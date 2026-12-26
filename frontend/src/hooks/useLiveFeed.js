@@ -1,199 +1,132 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { SPORTS } from '@/lib/sports'
 import { isTabVisible } from '@/lib/polling'
-import { useStale } from './useStale'
-import { adaptStandardMatch, adaptUfcFight, adaptF1Session } from '@/lib/liveFeed'
-
-const POLL_INTERVAL = 60 * 1000 // 60 seconds
-// One entry per league fetched (wc excluded — dormant until WC 2030 fixtures
-// exist) with the adapter that turns its matches() response into our common
-// Game shape and the sport tile it belongs under.
-const LEAGUES = [
-  { league: 'epl', sportKey: 'soccer', adapt: m => adaptStandardMatch(m, 'soccer', 'epl') },
-  { league: 'laliga', sportKey: 'soccer', adapt: m => adaptStandardMatch(m, 'soccer', 'laliga') },
-  { league: 'mls', sportKey: 'soccer', adapt: m => adaptStandardMatch(m, 'soccer', 'mls') },
-  { league: 'mlb', sportKey: 'mlb', adapt: m => adaptStandardMatch(m, 'mlb', 'mlb') },
-  { league: 'nba', sportKey: 'nba', adapt: m => adaptStandardMatch(m, 'nba', 'nba') },
-  { league: 'nfl', sportKey: 'nfl', adapt: m => adaptStandardMatch(m, 'nfl', 'nfl') },
-  { league: 'ncaaf', sportKey: 'ncaaf', adapt: m => adaptStandardMatch(m, 'ncaaf', 'ncaaf') },
-  { league: 'ncaam', sportKey: 'ncaam', adapt: m => adaptStandardMatch(m, 'ncaam', 'ncaam') },
-  { league: 'ufc', sportKey: 'ufc', adapt: adaptUfcFight },
-  { league: 'f1', sportKey: 'f1', adapt: adaptF1Session },
-]
+import { LEAGUE_SPORT, loadSaved, mergeResponse, save, toGames } from '@/lib/homeFeed'
+import { STALE_AFTER_MS } from './useStale'
 
 const API_BASE = import.meta.env.VITE_API_URL || ''
+const POLL_MS = 60 * 1000
+// Sooner re-checks while the server is still filling in leagues after a
+// restart, or isn't answering (it may be waking up).
+const PENDING_MS = 3 * 1000
+const MAX_RETRY_MS = 30 * 1000
+const CLOCK_MS = 15 * 1000
+// How long a returning visitor's saved view may stand in for the first
+// response before the page says it's out of date.
+const FIRST_RESPONSE_GRACE_MS = 5 * 1000
 
-async function fetchJSON(path) {
-  const res = await fetch(`${API_BASE}${path}`)
-  if (!res.ok) throw new Error(`${path} returned ${res.status}`)
-  return res.json()
-}
+const LEAGUE_KEYS = Object.keys(LEAGUE_SPORT)
 
-// Fetches one league's matches for one time slice ("today", "soon" or
-// "later" — see backend/scopes.py) and adapts them into our common
-// Game shape in one step.
-function fetchScope(league, adapt, scope) {
-  return fetchJSON(`/api/${league}/matches?range=${scope}`)
-    .then(data => ({ games: data.matches.map(adapt), stale: Boolean(data.stale) }))
-}
-
-function emptyGamesByLeague() {
-  const state = {}
-  LEAGUES.forEach(({ league }) => { state[league] = { today: [], soon: [], later: [] } })
-  return state
-}
-
-function deriveGamesBySport(gamesByLeague) {
-  const bySport = {}
-  Object.keys(SPORTS).forEach(key => { bySport[key] = [] })
-  LEAGUES.forEach(({ league, sportKey }) => {
-    const { today, soon, later } = gamesByLeague[league]
-    bySport[sportKey] = bySport[sportKey].concat(today, soon, later)
-  })
-  return bySport
-}
-
-// Fans out across all 8 sport tiles at once, but each league loads in three
-// waves instead of one: "today" first (live games plus anything else on
-// today's date — the one slice that can make the page feel instant, since
-// it's a single upstream request even for the ESPN/UFC providers that
-// otherwise have to fan out across 91–226 days, see providers/espn.py's
-// _day_offsets()), then "soon" (the next two days), then "later" (the
-// rest of the window) fill in quietly right after, per league, each once the
-// previous wave for that league has landed. There's no separate "past" wave:
-// the homepage's Final scores section (lib/homeAgenda.js) only needs games
-// from the last ~30 hours, and the "today" slice already covers yesterday +
-// today (backend/scopes.py's TODAY_LOOKBACK_DAYS). The dashboards' own Past
-// tab still gets the full history from the unscoped endpoint.
-//
-// Unlike useLeagueData's single-league all-or-nothing load, each league's
-// "today" games land in state as soon as THAT league's own request
-// resolves, instead of waiting for every one of the 8 to settle — a slow
-// provider fills in afterward without blocking the fast ones.
-function emptySettledLeagues() {
-  const settled = {}
-  LEAGUES.forEach(({ league }) => { settled[league] = false })
-  return settled
-}
-
+// The homepage's data: one /api/home request returns every league, straight
+// from the backend's memory (backend/routes/home.py). The last response is
+// kept in localStorage, so a returning visitor sees games before the server
+// answers. Data older than STALE_AFTER_MS never shows as live (lib/homeFeed.js).
 export function useLiveFeed() {
-  const [gamesByLeague, setGamesByLeague] = useState(emptyGamesByLeague)
-  const [settledLeagues, setSettledLeagues] = useState(emptySettledLeagues)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
-  // Last successful "today" fetch per league. The page is only as fresh as its
-  // stalest league: a league whose fetches keep failing must not hide behind
-  // the others succeeding.
-  const [startedAt] = useState(() => new Date())
-  const [lastOkByLeague, setLastOkByLeague] = useState({})
-  const lastLoadAt = useRef(0)
-  const laterLoadedRef = useRef({})
+  const [leagues, setLeagues] = useState(loadSaved)
+  const [pending, setPending] = useState(LEAGUE_KEYS)
+  const [answered, setAnswered] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [graceOver, setGraceOver] = useState(false)
+  const [now, setNow] = useState(() => Date.now())
+  const leaguesRef = useRef(leagues)
 
-  // `full` is the initial load (today -> soon -> later). Polls only refetch
-  // today + soon — the only games whose state can change — which keeps the
-  // per-minute request count (and the per-IP rate limit) down; "later" is
-  // only retried if it never landed.
-  const load = useCallback((full = true) => {
-    lastLoadAt.current = Date.now()
-    let todaySettledCount = 0
-    let anySucceeded = false
+  useEffect(() => {
+    let timer = null
+    let stopped = false
+    let inFlight = false
+    let failures = 0
+    let lastLoadAt = 0
 
-    LEAGUES.forEach(({ league, adapt }) => {
-      fetchScope(league, adapt, 'today')
-        .then(({ games, stale }) => {
-          anySucceeded = true
-          // `stale` = backend's last good copy after an upstream failure: show
-          // it, but don't count it as a fresh fetch (see useStale).
-          if (!stale) setLastOkByLeague(prev => ({ ...prev, [league]: new Date() }))
-          setGamesByLeague(prev => ({ ...prev, [league]: { ...prev[league], today: games } }))
-        })
-        .catch(err => {
-          console.warn(`useLiveFeed: ${league} today matches failed`, err)
-        })
-        .finally(() => {
-          todaySettledCount += 1
-          setSettledLeagues(prev => ({ ...prev, [league]: true }))
-          setLoading(false) // flips false on the first league's "today" to land, not the last
-          if (todaySettledCount === LEAGUES.length) {
-            setError(anySucceeded ? null : 'Live data unavailable')
-          }
+    async function load() {
+      if (inFlight) return
+      inFlight = true
+      clearTimeout(timer)
+      lastLoadAt = Date.now()
+      let delay = POLL_MS
+      try {
+        const res = await fetch(`${API_BASE}/api/home`)
+        if (!res.ok) throw new Error(`/api/home returned ${res.status}`)
+        const data = await res.json()
+        if (stopped) return
+        failures = 0
+        leaguesRef.current = mergeResponse(leaguesRef.current, data)
+        setLeagues(leaguesRef.current)
+        setPending(data.pending)
+        setAnswered(true)
+        setFailed(false)
+        setNow(Date.now())
+        save(leaguesRef.current)
+        if (data.pending.length) delay = PENDING_MS
+      } catch (err) {
+        if (stopped) return
+        console.warn('useLiveFeed: homepage games failed', err)
+        failures += 1
+        setFailed(true)
+        delay = Math.min(PENDING_MS * 2 ** (failures - 1), MAX_RETRY_MS)
+      } finally {
+        inFlight = false
+        if (!stopped) timer = setTimeout(tick, delay)
+      }
+    }
 
-          // Only starts once this league's "today" has resolved (success or
-          // not) — never gates loading/settled, so a slow "soon"/"later"
-          // fetch can't hold up anything the first frame needs.
-          fetchScope(league, adapt, 'soon')
-            .then(({ games }) => {
-              setGamesByLeague(prev => ({ ...prev, [league]: { ...prev[league], soon: games } }))
-            })
-            .catch(err => {
-              console.warn(`useLiveFeed: ${league} soon matches failed`, err)
-            })
-            .finally(() => {
-              if (!full && laterLoadedRef.current[league]) return
-              fetchScope(league, adapt, 'later')
-                .then(({ games }) => {
-                  laterLoadedRef.current[league] = true
-                  setGamesByLeague(prev => ({ ...prev, [league]: { ...prev[league], later: games } }))
-                })
-                .catch(err => {
-                  console.warn(`useLiveFeed: ${league} later matches failed`, err)
-                })
-            })
-        })
-    })
+    function tick() {
+      if (isTabVisible()) load()
+      else timer = setTimeout(tick, POLL_MS)
+    }
+
+    // Polling idles while the tab is hidden, so catch up on return.
+    function onVisible() {
+      setNow(Date.now())
+      if (isTabVisible() && Date.now() - lastLoadAt >= POLL_MS) load()
+    }
+
+    load()
+    const clock = setInterval(() => setNow(Date.now()), CLOCK_MS)
+    const grace = setTimeout(() => setGraceOver(true), FIRST_RESPONSE_GRACE_MS)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+      clearInterval(clock)
+      clearTimeout(grace)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
   }, [])
 
-  useEffect(() => {
-    load()
-  }, [load])
+  const known = LEAGUE_KEYS.filter(league => leagues[league])
+  // A string, so games are only rebuilt when a league crosses the line, not
+  // on every clock tick.
+  const oldLeagues = known.filter(league => now - leagues[league].asOf > STALE_AFTER_MS).join()
 
-  useEffect(() => {
-    const interval = setInterval(() => {
-      if (isTabVisible()) load(false)
-    }, POLL_INTERVAL)
-    return () => clearInterval(interval)
-  }, [load])
+  const gamesByLeague = useMemo(() => {
+    const old = new Set(oldLeagues.split(','))
+    return Object.fromEntries(
+      Object.entries(leagues).map(([league, entry]) => [league, toGames(league, entry, old.has(league))])
+    )
+  }, [leagues, oldLeagues])
 
-  // The interval above idles while the tab is hidden, so a page restored from
-  // a background tab would keep showing whatever it last fetched — e.g. a game
-  // that was live hours ago. Refetch whenever the tab becomes visible again if
-  // the data is a poll-interval old.
-  useEffect(() => {
-    function onVisible() {
-      if (document.visibilityState === 'visible' && Date.now() - lastLoadAt.current >= POLL_INTERVAL) load(false)
-    }
-    document.addEventListener('visibilitychange', onVisible)
-    return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [load])
+  const games = useMemo(() => LEAGUE_KEYS.flatMap(league => gamesByLeague[league] || []), [gamesByLeague])
 
-  const lastFetched = useMemo(() => {
-    const times = LEAGUES.map(({ league }) => lastOkByLeague[league] ?? startedAt)
-    return new Date(Math.min(...times.map(t => t.getTime())))
-  }, [lastOkByLeague, startedAt])
-  const isStale = useStale(lastFetched)
+  const gamesBySport = useMemo(() => {
+    const bySport = Object.fromEntries(Object.keys(SPORTS).map(key => [key, []]))
+    LEAGUE_KEYS.forEach(league => bySport[LEAGUE_SPORT[league]].push(...(gamesByLeague[league] || [])))
+    return bySport
+  }, [gamesByLeague])
 
-  const games = useMemo(
-    () => LEAGUES.flatMap(({ league }) => {
-      const { today, soon, later } = gamesByLeague[league]
-      return [...today, ...soon, ...later]
-    }),
-    [gamesByLeague]
+  // A sport is loading until every league feeding it (soccer has three) has
+  // data or is known to be unavailable, so a slow league with a live game
+  // doesn't flash "No games today".
+  const loadingSports = useMemo(
+    () => new Set(pending.filter(league => !leagues[league]).map(league => LEAGUE_SPORT[league])),
+    [pending, leagues]
   )
-  const gamesBySport = useMemo(() => deriveGamesBySport(gamesByLeague), [gamesByLeague])
 
-  // A sport counts as "still loading" until every league feeding it (soccer
-  // is three: epl + laliga + mls) has settled its "today" wave — otherwise a slow
-  // league with a real live game would flash "No games today" the moment a
-  // faster, unrelated league finishes first and flips the shared `loading`
-  // flag off.
-  const loadingSports = useMemo(() => {
-    const pending = new Set()
-    Object.keys(SPORTS).forEach(sportKey => {
-      const settled = LEAGUES.filter(l => l.sportKey === sportKey).every(l => settledLeagues[l.league])
-      if (!settled) pending.add(sportKey)
-    })
-    return pending
-  }, [settledLeagues])
+  const hasData = known.length > 0
+  // The page is only as fresh as its stalest league.
+  const lastFetched = hasData ? new Date(Math.min(...known.map(league => leagues[league].asOf))) : null
+  const isStale = oldLeagues !== '' && (answered || failed || graceOver)
+  const loading = !hasData && !failed && (!answered || pending.length > 0)
+  const error = !hasData && !loading ? 'Live data unavailable' : null
 
-  return { games, gamesBySport, loadingSports, loading, error, lastFetched, isStale, refresh: load }
+  return { games, gamesBySport, loadingSports, loading, error, lastFetched, isStale }
 }

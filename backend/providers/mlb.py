@@ -7,8 +7,7 @@ one extra call to /teams to resolve display info.
 
 from datetime import datetime, timedelta, timezone
 
-import requests
-
+from providers import http
 from scopes import day_bounds
 
 MLB_STATS_BASE_URL = "https://statsapi.mlb.com/api/v1"
@@ -56,7 +55,7 @@ GAME_TYPE_STAGE = {
 
 
 def _get(path: str) -> dict:
-    r = requests.get(f"{MLB_STATS_BASE_URL}{path}", timeout=10)
+    r = http.get(f"{MLB_STATS_BASE_URL}{path}", timeout=10)
     r.raise_for_status()
     return r.json()
 

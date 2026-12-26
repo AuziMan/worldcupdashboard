@@ -26,6 +26,8 @@ function daySub(date) {
 // Turns the flat game list into the homepage's ordered sections:
 //   My teams  -> any game (live, upcoming, final) involving a favorited team
 //   Live now  -> everything else in progress
+//   In progress  -> was live when last updated, but that was too long ago to
+//                   call live (`isDelayed`, see lib/homeFeed.js)
 //   Up next today / Tomorrow / Saturday ...  -> upcoming, by local calendar day
 //   Final scores -> recently finished
 // A game appears once: in My teams if it qualifies, otherwise in its own
@@ -42,6 +44,7 @@ export function buildAgenda(games, { sportKey = 'all', isFavoriteGame = () => fa
 
   const nowMs = now.getTime()
   const live = pool.filter(g => g.isLive)
+  const delayed = pool.filter(g => g.isDelayed).sort(byUtcDateAsc)
   const upcoming = pool
     .filter(g => isUpcomingGame(g) && dayOffset(g.utcDate, now) <= HORIZON_DAYS)
     .sort(byUtcDateAsc)
@@ -51,7 +54,7 @@ export function buildAgenda(games, { sportKey = 'all', isFavoriteGame = () => fa
 
   const groups = []
 
-  const mine = [...live, ...upcoming, ...finals].filter(isFavoriteGame)
+  const mine = [...live, ...delayed, ...upcoming, ...finals].filter(isFavoriteGame)
   const mineIds = new Set(mine.map(g => g.id))
   if (mine.length) groups.push({ key: 'mine', label: 'My teams', tone: 'mine', games: mine })
 
@@ -59,6 +62,11 @@ export function buildAgenda(games, { sportKey = 'all', isFavoriteGame = () => fa
 
   const liveRest = rest(live)
   if (liveRest.length) groups.push({ key: 'live', label: 'Live now', tone: 'live', games: liveRest })
+
+  const delayedRest = rest(delayed)
+  if (delayedRest.length) {
+    groups.push({ key: 'delayed', label: 'In progress', sub: 'Getting the latest scores', games: delayedRest })
+  }
 
   const upcomingRest = rest(upcoming)
   const byDay = new Map()
@@ -102,7 +110,7 @@ export function countTodayBySport(games, now = new Date()) {
     if (seen.has(g.id)) continue
     seen.add(g.id)
     const today = dayOffset(g.utcDate, now) === 0
-    if (g.isLive || (today && (g.isFinal || isUpcomingGame(g)))) {
+    if (g.isLive || g.isDelayed || (today && (g.isFinal || isUpcomingGame(g)))) {
       counts[g.sportKey] = (counts[g.sportKey] || 0) + 1
     }
   }

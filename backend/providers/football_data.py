@@ -8,9 +8,8 @@ import time
 from collections import deque
 from datetime import datetime, timedelta, timezone
 
-import requests
-
 from config import API_KEY, FOOTBALL_DATA_BASE_URL
+from providers import http
 from scopes import day_bounds
 
 
@@ -49,7 +48,7 @@ def _throttle() -> None:
 
 def _get(path: str, params: dict | None = None) -> dict:
     _throttle()
-    r = requests.get(f"{FOOTBALL_DATA_BASE_URL}{path}", headers=_headers(), params=params, timeout=10)
+    r = http.get(f"{FOOTBALL_DATA_BASE_URL}{path}", headers=_headers(), params=params, timeout=10)
     r.raise_for_status()
     return r.json()
 

@@ -10,9 +10,13 @@ so the scope names mean the same thing everywhere.
 already-loaded frontend bundle keeps working.
 """
 
-VALID_RANGES = {"today", "soon", "later", "past", "future"}
+VALID_RANGES = {"today", "soon", "week", "later", "past", "future"}
 
 SOON_DAYS = 2  # "soon" is days +1..+2
+# "week" is days +3..+7: the part of "later" the homepage lists. It shows 6
+# *local* days ahead (HORIZON_DAYS in frontend/src/lib/homeAgenda.js), which
+# can reach into a 7th UTC day. It overlaps "later"; dashboards don't use it.
+WEEK_DAYS = 7
 
 # "today" reaches back one day (UTC) as well. Slices are cut on UTC dates, so
 # without this a game that kicked off at 23:30Z and is still running at 00:30Z
@@ -31,6 +35,8 @@ def day_bounds(scope: str, past: int, future: int) -> tuple[int, int]:
         return -min(TODAY_LOOKBACK_DAYS, past), 0
     if scope == "soon":
         return 1, min(SOON_DAYS, future)
+    if scope == "week":
+        return SOON_DAYS + 1, min(WEEK_DAYS, future)
     if scope == "later":
         return SOON_DAYS + 1, future
     if scope == "past":

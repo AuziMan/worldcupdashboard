@@ -57,6 +57,26 @@ def save(key: str, data, ts: datetime) -> None:
     threading.Thread(target=_write, daemon=True).start()
 
 
+def _decode(raw):
+    obj = json.loads(raw) if isinstance(raw, (str, bytes)) else raw
+    return obj["data"], datetime.fromisoformat(obj["ts"])
+
+
+def load_many(keys: list) -> dict:
+    """{key: (data, ts)} for whichever of `keys` are persisted."""
+    keys = [k for k in keys if _eligible(k)]
+    if not keys:
+        return {}
+    found = {}
+    try:
+        for key, raw in zip(keys, redis_client.mget(*[PREFIX + k for k in keys])):
+            if raw:
+                found[key] = _decode(raw)
+    except Exception:
+        pass
+    return found
+
+
 def load(key: str):
     """Returns (data, ts) for a persisted entry, or None."""
     if not _eligible(key):
@@ -65,7 +85,6 @@ def load(key: str):
         raw = redis_client.get(PREFIX + key)
         if not raw:
             return None
-        obj = json.loads(raw) if isinstance(raw, (str, bytes)) else raw
-        return obj["data"], datetime.fromisoformat(obj["ts"])
+        return _decode(raw)
     except Exception:
         return None

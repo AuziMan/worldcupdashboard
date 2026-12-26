@@ -61,12 +61,14 @@ function AgendaRow({ game, onSelectSport }) {
     awayDim = game.winner === 'left'
   }
 
-  const lead = game.isLive ? 'LIVE' : game.isFinal ? 'FINAL' : formatTime(game.utcDate)
+  const lead = game.isLive ? 'LIVE' : game.isDelayed ? 'Updating' : game.isFinal ? 'FINAL' : formatTime(game.utcDate)
   const homeScoreText = hidden ? '–' : showScore ? game.homeScore : null
   const awayScoreText = hidden ? '–' : showScore ? game.awayScore : null
   const note = game.isLive
     ? game.statusText
-    : game.isFinal
+    : game.isDelayed
+      ? `As of ${formatTime(game.asOf)}`
+      : game.isFinal
       ? game.resultText
       : game.sportKey === 'ufc' ? game.statusText : null
   const single = !game.labelRight

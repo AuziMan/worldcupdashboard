@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 import requests
 
 from providers.espn import map_status
+from providers import http
 from scopes import day_bounds
 
 ESPN_UFC_BASE_URL = "https://site.api.espn.com/apis/site/v2/sports/mma/ufc"
@@ -28,7 +29,7 @@ METHOD_LABELS = {
 
 
 def _get(path: str) -> dict:
-    r = requests.get(f"{ESPN_UFC_BASE_URL}{path}", timeout=10)
+    r = http.get(f"{ESPN_UFC_BASE_URL}{path}", timeout=10)
     r.raise_for_status()
     return r.json()
 

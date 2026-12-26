@@ -31,7 +31,7 @@ CACHE_TTL_LIVE = timedelta(seconds=60)
 # less often than today/soon: finished games essentially never change, and a
 # schedule days out rarely does. Refreshing them every minute was most of the
 # upstream load on Render's free tier (UFC's "later" alone is 178 requests).
-CACHE_TTL_LATER = timedelta(minutes=10)
+CACHE_TTL_LATER = timedelta(minutes=60)
 CACHE_TTL_PAST = timedelta(minutes=60)
 # Men's college basketball's standings (~6 MB) and teams (~1.4 MB) upstream
 # payloads are far too heavy to re-pull every minute; both change slowly.
@@ -47,3 +47,16 @@ CACHE_TTL_PARTIAL = timedelta(seconds=15)
 # because a stale "live" snapshot is the most misleading kind of stale.
 CACHE_MAX_STALE = timedelta(minutes=10)
 CACHE_MAX_STALE_LIVE = timedelta(minutes=2)
+
+# --- Homepage (home.py, refresher.py) ---
+# Leagues on the homepage (wc is dormant until WC 2030 fixtures exist).
+HOME_LEAGUES = ("epl", "laliga", "mls", "mlb", "nba", "nfl", "ncaaf", "ncaam", "ufc", "f1")
+# How often the background refresher re-fetches each slice, in refresh order.
+HOME_REFRESH = {
+    "today": timedelta(seconds=60),
+    "soon": timedelta(minutes=5),
+    "week": timedelta(minutes=30),
+}
+# Set HOME_REFRESH_ALWAYS=off to refresh only while someone is using the
+# homepage, instead of around the clock (e.g. if Render shows memory/CPU trouble).
+HOME_REFRESH_ALWAYS = os.getenv("HOME_REFRESH_ALWAYS", "on").lower() != "off"

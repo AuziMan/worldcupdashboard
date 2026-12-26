@@ -70,12 +70,17 @@ def _has_live_matches(data: dict) -> bool:
     )
 
 
-def _ttl(key: str, data: dict):
+def _ttl(key: str, entry: dict):
     """How long an entry stays fresh. Today/soon (and anything live) refresh
     on the short default; later/past slices barely change, so they get much
-    longer. A partial response (an upstream day failed) is re-tried quickly."""
+    longer. A partial response (an upstream day failed) is re-tried quickly.
+    Entries kept up to date by refresher.py carry their own TTL, so a visitor
+    landing between two scheduled refreshes doesn't start a duplicate one."""
+    data = entry["data"]
     if data.get("partial"):
         return CACHE_TTL_PARTIAL
+    if entry.get("ttl"):
+        return entry["ttl"]
     if key.startswith("matches_"):
         if _has_live_matches(data):
             return CACHE_TTL_LIVE
@@ -92,7 +97,7 @@ def _fresh(key: str):
     """Returns the cached entry's data if it's still within TTL, else None."""
     now = datetime.now(timezone.utc)
     entry = _cache.get(key)
-    if entry and now - entry["ts"] < _ttl(key, entry["data"]):
+    if entry and now - entry["ts"] < _ttl(key, entry):
         _cache.move_to_end(key)
         return entry["data"]
     return None
@@ -109,9 +114,9 @@ def _too_stale(key: str, entry: dict) -> bool:
     return datetime.now(timezone.utc) - entry["ts"] > ceiling
 
 
-def _store(key: str, data) -> None:
+def _store(key: str, data, ttl=None) -> None:
     ts = datetime.now(timezone.utc)
-    _cache[key] = {"data": data, "ts": ts}
+    _cache[key] = {"data": data, "ts": ts, "ttl": ttl}
     persist.save(key, data, ts)
     _cache.move_to_end(key)
     while len(_cache) > MAX_ENTRIES:
@@ -212,6 +217,33 @@ def cached(key: str, fetch):
         return data
 
 
+def peek(key: str):
+    """(data, ts) for whatever is in memory, however old, or None. Never
+    fetches and never blocks."""
+    entry = _cache.get(key)
+    return (entry["data"], entry["ts"]) if entry else None
+
+
+def refresh(key: str, fetch, ttl) -> bool:
+    """Fetch `key` now and store it with its own TTL (refresher.py). Holds the
+    key's lock, so a visitor who needs this same cold key waits for this fetch
+    rather than starting a second one. Raises if the fetch does. Returns False
+    if the result was incomplete and the existing entry was kept instead."""
+    with _lock_for(key):
+        data = fetch()
+        if data.get("partial") and key in _cache:
+            return False
+        _store(key, data, ttl)
+        return True
+
+
+def prime(keys) -> None:
+    """Seed missing keys from the persisted copies, in one Redis request."""
+    for key, (data, ts) in persist.load_many([k for k in keys if k not in _cache]).items():
+        with _lock_for(key):
+            _cache.setdefault(key, {"data": data, "ts": ts})
+
+
 def clear():
     _cache.clear()
 
@@ -223,7 +255,7 @@ def snapshot() -> dict:
     for key, entry in _cache.items():
         live = key.startswith("matches_") and _has_live_matches(entry["data"])
         last = entry["ts"]
-        next_refresh = last + _ttl(key, entry["data"])
+        next_refresh = last + _ttl(key, entry)
         info[key] = {
             "last_updated": last.isoformat(),
             "next_update": next_refresh.isoformat(),

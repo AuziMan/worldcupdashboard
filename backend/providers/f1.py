@@ -31,7 +31,7 @@ ESPN_F1_STANDINGS_URL = "https://site.api.espn.com/apis/v2/sports/racing/f1/stan
 
 
 def _get(url: str) -> dict:
-    r = requests.get(url, timeout=10)
+    r = http.get(url, timeout=10)
     r.raise_for_status()
     return r.json()
 
