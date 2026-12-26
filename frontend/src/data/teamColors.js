@@ -1,5 +1,5 @@
 // Curated brand accent color per team, keyed by the exact `name` the backend
-// returns for that team (football-data.org for wc/epl/laliga, ESPN for mls).
+// returns for that team (football-data.org for wc/epl/laliga/ucl, ESPN for mls).
 // Neither upstream provider supplies real kit colors, so these are hand-picked:
 // national teams use an iconic flag/brand color, clubs use their actual crest
 // color. Colors are deliberately kept saturated/dark enough to hold white
@@ -99,6 +99,34 @@ export const TEAM_COLORS = {
   'Brentford FC': '#D2122E',
   'AFC Bournemouth': '#A6192E',
   'Coventry City FC': '#4AA5DB',
+
+  // Champions League clubs not in the leagues above.
+  'AS Roma': '#8E1F2F',
+  'Borussia Dortmund': '#C9A400',
+  'Club Brugge KV': '#0067B1',
+  'Como 1907': '#1D4F91',
+  'FC Bayern München': '#DC052D',
+  'FC Internazionale Milano': '#010E80',
+  'FC Porto': '#00428C',
+  'FK Bodø/Glimt': '#C9A800',
+  'FK Shakhtar Donetsk': '#F05A00',
+  'Fenerbahçe SK': '#163962',
+  'Feyenoord Rotterdam': '#D2001F',
+  'Galatasaray SK': '#A90432',
+  'LASK Linz': '#1A1A1A',
+  'Lille OSC': '#C8142F',
+  'PAE AEK': '#B8960C',
+  'PSV': '#ED1C24',
+  'Paris Saint-Germain FC': '#004170',
+  'RB Leipzig': '#DD0741',
+  'Racing Club de Lens': '#D71920',
+  'SK Slavia Praha': '#D7141A',
+  'SSC Napoli': '#0A84C6',
+  'Sabah FK': '#0F4C9A',
+  'Sporting Clube de Portugal': '#008057',
+  'VfB Stuttgart': '#E32219',
+  'Viking FK': '#14285A',
+  'ŠK Slovan Bratislava': '#2A7FC1',
 
   // MLS
   'Atlanta United FC': '#8B0304',

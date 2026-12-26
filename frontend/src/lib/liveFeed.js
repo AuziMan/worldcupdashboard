@@ -10,7 +10,7 @@ import { isLiveStatus, estimateSoccerMinute, effectiveStatus, formatEstimatedMin
 // UFC adds winner ('left' | 'right' | null) and resultText (method of victory).
 // home/away are null for UFC/F1: there's no team to favorite.
 
-const LEAGUE_LABELS = { epl: 'EPL', laliga: 'La Liga', mls: 'MLS' }
+const LEAGUE_LABELS = { epl: 'EPL', laliga: 'La Liga', ucl: 'UCL', mls: 'MLS' }
 
 export function adaptStandardMatch(match, sportKey, leagueKey) {
   const { id, utcDate, homeTeam, awayTeam, score, minute, period } = match

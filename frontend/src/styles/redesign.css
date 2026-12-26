@@ -3076,6 +3076,14 @@ body.team-roster-active .app {
     font-size: clamp(1.2rem, 6vw, 1.75rem);
   }
 
+  .header-title:has(.header-copy--long) {
+    gap: 0.6rem;
+  }
+
+  .header-copy--long h1 {
+    font-size: clamp(0.9rem, 4.2vw, 1.75rem);
+  }
+
   .header-actions {
     gap: 0.45rem;
   }
@@ -3634,4 +3642,55 @@ body.team-roster-active .app {
   font-weight: 800;
   line-height: 1;
   letter-spacing: -0.02em;
+}
+
+/* Champions League two-legged ties (ChampionsLeagueBracket) */
+.bracket-round--unlinked .bracket-slot::after,
+.bracket-round--unlinked + .bracket-round .bracket-slot::before {
+  display: none;
+}
+
+.bm--tie {
+  width: 15.5rem;
+  cursor: default;
+}
+
+.bracket-slot .bm--tie,
+.bracket-slot .bm--tbd {
+  margin-block: 0.4rem;
+}
+
+.tie-leg-score,
+.tie-pens {
+  min-width: 1.1ch;
+  color: var(--ds-color-text-tertiary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.tie-legs {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 0.45rem;
+}
+
+.tie-leg {
+  flex: 1;
+  min-height: 1.75rem;
+  padding: 0.25rem 0.4rem;
+  color: var(--ds-color-text-secondary);
+  background: transparent;
+  border: 1px solid var(--ds-color-border-subtle);
+  border-radius: var(--ds-radius-sm, 0.4rem);
+  font-size: 0.65rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tie-leg:hover,
+.tie-leg:focus-visible {
+  color: var(--ds-color-text-primary);
+  border-color: var(--ds-color-brand);
 }

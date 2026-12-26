@@ -9,6 +9,9 @@ export default function Header({ league, lastFetched, isStale, onRefresh, loadin
     ? lastFetched.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     : null
 
+  // A word like "Champions" can't wrap, so on phones it would run under the buttons.
+  const hasLongWord = league.name.split(' ').some(word => word.length > 8)
+
   return (
     <header className="header">
       <div className="header-inner">
@@ -16,7 +19,7 @@ export default function Header({ league, lastFetched, isStale, onRefresh, loadin
           <div className="league-logo-wrap">
             <img className="league-logo" src={league.logo} alt={`${league.name} logo`} />
           </div>
-          <div className="header-copy">
+          <div className={`header-copy${hasLongWord ? ' header-copy--long' : ''}`}>
             <h1>{league.name}</h1>
             <p className="header-subtitle">{league.subtitle}</p>
           </div>
