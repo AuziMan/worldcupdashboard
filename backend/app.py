@@ -7,9 +7,10 @@ render.yaml's start command is `gunicorn app:app` with rootDir: backend.
 from flask import Flask
 from werkzeug.middleware.proxy_fix import ProxyFix
 
+import refresher
 from config import ALLOWED_ORIGINS
 from extensions import init_cors, limiter
-from routes import analytics, f1, leagues, meta
+from routes import analytics, f1, home, leagues, meta
 
 
 def create_app():
@@ -32,6 +33,12 @@ def create_app():
         response.headers["Cache-Control"] = "no-store"
         return response
 
+    # Started by the first request rather than at import: the server is already
+    # up and answering by then, and Flask's debug reloader parent (which
+    # imports this module but serves nothing) doesn't run a second copy.
+    app.before_request(refresher.ensure_started)
+
+    app.register_blueprint(home.bp)
     app.register_blueprint(leagues.bp)
     app.register_blueprint(meta.bp)
     app.register_blueprint(analytics.bp)

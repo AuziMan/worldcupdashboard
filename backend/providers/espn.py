@@ -29,6 +29,7 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
+from providers import http
 from scopes import day_bounds
 
 ESPN_SPORTS = {
@@ -92,7 +93,7 @@ POSITION_MAP = {
 
 
 def _get(url: str) -> dict:
-    r = requests.get(url, timeout=10)
+    r = http.get(url, timeout=10)
     r.raise_for_status()
     return r.json()
 

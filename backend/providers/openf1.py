@@ -35,15 +35,14 @@ This provider only owns the schedule/session/live-position side.
 import unicodedata
 from datetime import datetime, timedelta, timezone
 
-import requests
-
+from providers import http
 from scopes import day_bounds
 
 OPENF1_BASE_URL = "https://api.openf1.org/v1"
 
 
 def _get(path: str, **params):
-    r = requests.get(f"{OPENF1_BASE_URL}{path}", params=params, timeout=10)
+    r = http.get(f"{OPENF1_BASE_URL}{path}", params=params, timeout=10)
     if r.status_code == 404:
         # OpenF1 404s (with a {"detail": "No results found."} body) instead
         # of returning an empty list for a session with no data yet — e.g.
