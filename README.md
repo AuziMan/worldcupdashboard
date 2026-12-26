@@ -1,6 +1,6 @@
 # GAMEFOLD
 
-A focused sports dashboard for live scores, upcoming fixtures, recent results, teams, standings, and tournament brackets. Current coverage includes the 2026 FIFA World Cup, Premier League, and Major League Soccer.
+A focused sports dashboard for live scores, upcoming fixtures, recent results, teams, standings, and tournament brackets. Current coverage includes the 2026 FIFA World Cup, Premier League, La Liga, UEFA Champions League, and Major League Soccer.
 
 ## Features
 

@@ -7,7 +7,7 @@ import { isLiveStatus } from './matchFormat'
 // Every homepage league and the sport tile it belongs under. Must match
 // HOME_LEAGUES in backend/config.py.
 export const LEAGUE_SPORT = {
-  epl: 'soccer', laliga: 'soccer', mls: 'soccer', mlb: 'mlb', nba: 'nba', nfl: 'nfl',
+  epl: 'soccer', laliga: 'soccer', ucl: 'soccer', mls: 'soccer', mlb: 'mlb', nba: 'nba', nfl: 'nfl',
   ncaaf: 'ncaaf', ncaam: 'ncaam', ufc: 'ufc', f1: 'f1',
 }
 

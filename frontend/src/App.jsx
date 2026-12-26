@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useLeagueData } from './hooks/useLeagueData'
 import Header from './components/Header'
 import MatchSection from './components/MatchSection'
@@ -6,6 +6,7 @@ import Standings from './components/Standings'
 import MatchModal from './components/MatchModal'
 import AdminPanel from './components/AdminPanel'
 import BracketView from './components/BracketView'
+import ChampionsLeagueBracket from './components/ChampionsLeagueBracket'
 import MarchMadnessBracket from './components/MarchMadnessBracket'
 import NflPlayoffs from './components/NflPlayoffs'
 import { hasPlayoffStatus } from './lib/nflPlayoffPicture'
@@ -24,6 +25,7 @@ import { useF1Data } from './hooks/useF1Data'
 import { useLiveLeagues } from './hooks/useLiveLeagues'
 import { CalendarDays, Flag, GitFork, ListOrdered, Swords, Table2, UsersRound } from 'lucide-react'
 import Seo from './components/Seo'
+import { currentSeasonOnly, hasKnockout } from './lib/uclBracket'
 import { SPORTS } from './lib/sports'
 import './App.css'
 import './styles/redesign.css'
@@ -46,6 +48,17 @@ const LEAGUES = {
     tabs: ['Matches', 'Teams', 'Standings'],
     attribution: 'football-data.org',
     accent: '#EE8707',
+  },
+  ucl: {
+    label: 'Champions League',
+    name: 'UEFA Champions League',
+    subtitle: 'Europe',
+    logo: 'https://crests.football-data.org/CL.png',
+    // 'Bracket' only shows once this season's knockout games exist (see
+    // SoccerDashboard), usually from the end of January.
+    tabs: ['Matches', 'Teams', 'Standings', 'Bracket'],
+    attribution: 'football-data.org',
+    accent: '#4F46E5',
   },
   mls: {
     label: 'MLS',
@@ -175,9 +188,15 @@ const STANDINGS_TABS = ['Standings', 'Teams', 'Rankings', 'Playoffs']
 
 function SoccerDashboard({ onHome }) {
   const [league, setLeague] = useState('epl')
-  const [tab, setTab] = useState('Matches')
+  const [selectedTab, setTab] = useState('Matches')
   const [selectedMatch, setSelectedMatch] = useState(null)
-  const { matches, standings, standingsError, loading, error, lastFetched, isStale, isLiveMode, refresh } = useLeagueData(league)
+  const { matches: allMatches, standings, standingsError, loading, error, lastFetched, isStale, isLiveMode, refresh } = useLeagueData(league)
+  // The "past" slice reaches back a year, into last season. A cup's field and
+  // bracket change completely each season, so mixing the two would show last
+  // season's bracket (and clubs) as this one's.
+  const matches = useMemo(() => (league === 'ucl' ? currentSeasonOnly(allMatches) : allMatches), [league, allMatches])
+  const tabs = LEAGUES[league].tabs.filter(t => t !== 'Bracket' || league !== 'ucl' || hasKnockout(matches))
+  const tab = tabs.includes(selectedTab) ? selectedTab : 'Matches'
   const liveCounts = useLiveLeagues(LEAGUE_KEYS)
   const userPickedLeague = useRef(false)
   const checkedLiveDefault = useRef(false)
@@ -228,7 +247,7 @@ function SoccerDashboard({ onHome }) {
       </nav>
 
       <nav className="tab-nav">
-        {activeLeague.tabs.map(t => {
+        {tabs.map(t => {
           const TabIcon = TAB_ICONS[t]
           return (
             <button
@@ -285,7 +304,9 @@ function SoccerDashboard({ onHome }) {
         )}
 
         {!loading && matches && tab === 'Bracket' && (
-          <BracketView matches={matches} onSelectMatch={setSelectedMatch} />
+          league === 'ucl'
+            ? <ChampionsLeagueBracket matches={matches} onSelectMatch={setSelectedMatch} />
+            : <BracketView matches={matches} onSelectMatch={setSelectedMatch} />
         )}
       </main>
 

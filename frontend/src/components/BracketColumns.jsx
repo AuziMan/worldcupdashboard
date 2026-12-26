@@ -5,7 +5,9 @@ import BracketMatch from './BracketMatch'
 // plain-English caption under the round name, and `bye` ({team, seed}) renders
 // a card for a team that skips the round. Slots are paired two-by-two with
 // connector lines unless `plain` (the NFL re-seeds each round, so which game
-// feeds which isn't fixed and lines would mislead).
+// feeds which isn't fixed and lines would mislead). `unlinked: true` on a round
+// drops just the lines from that round to the next. `renderMatch` replaces the
+// default card (two-legged ties need their own).
 function PlaceholderMatch({ hint }) {
   return (
     <div className="bm bm--tbd" aria-hidden="true">
@@ -30,7 +32,7 @@ function ByeCard({ team, seed }) {
   )
 }
 
-export default function BracketColumns({ rounds, compact, plain, onSelectMatch }) {
+export default function BracketColumns({ rounds, compact, plain, renderMatch, onSelectMatch }) {
   return (
     <div className="bracket-scroll">
       <div className={`bracket${compact ? ' bracket--compact' : ''}${plain ? ' bracket--plain' : ''}`}>
@@ -42,7 +44,7 @@ export default function BracketColumns({ rounds, compact, plain, onSelectMatch }
           return (
             <div
               key={round.stage}
-              className={`bracket-round ${isFirst ? 'bracket-round--first' : ''} ${isLast ? 'bracket-round--last' : ''}`}
+              className={`bracket-round ${isFirst ? 'bracket-round--first' : ''} ${isLast ? 'bracket-round--last' : ''} ${round.unlinked ? 'bracket-round--unlinked' : ''}`}
             >
               <div className="bracket-round-label">
                 <span>{String(roundIdx + 1).padStart(2, '0')}</span>
@@ -60,11 +62,11 @@ export default function BracketColumns({ rounds, compact, plain, onSelectMatch }
                 {pairs.map((pair, pairIdx) => (
                   <div
                     key={pairIdx}
-                    className={`bracket-pair ${!plain && !isLast && pair.length === 2 ? 'bracket-pair--connect' : ''}`}
+                    className={`bracket-pair ${!plain && !round.unlinked && !isLast && pair.length === 2 ? 'bracket-pair--connect' : ''}`}
                   >
                     {pair.map((match, i) => (
                       <div key={match?.id ?? `tbd-${pairIdx}-${i}`} className="bracket-slot">
-                        {match
+                        {match && renderMatch ? renderMatch(match) : match
                           ? <BracketMatch match={match} onClick={match.projected ? undefined : () => onSelectMatch(match)} />
                           : <PlaceholderMatch hint={round.placeholderHint} />}
                       </div>

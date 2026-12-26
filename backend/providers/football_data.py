@@ -1,6 +1,6 @@
-"""football-data.org provider — powers wc (World Cup), epl (Premier League)
-and laliga (Primera Division) via sports/soccer.py. Our API key's TIER_ONE
-plan covers all three competitions.
+"""football-data.org provider — powers wc (World Cup), epl (Premier League),
+laliga (Primera Division) and ucl (Champions League) via sports/soccer.py. Our
+API key's TIER_ONE plan covers all four competitions.
 """
 
 import threading
