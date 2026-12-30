@@ -18,6 +18,7 @@ import FightSection from './components/FightSection'
 import FightModal from './components/FightModal'
 import RankingsView from './components/RankingsView'
 import RaceSection from './components/RaceSection'
+import F1Calendar from './components/F1Calendar'
 import F1StandingsView from './components/F1StandingsView'
 import SessionModal from './components/SessionModal'
 import StaleBanner from './components/StaleBanner'
@@ -160,8 +161,8 @@ const F1_LEAGUE = {
   name: 'Formula 1',
   subtitle: 'Worldwide',
   logo: SPORTS.f1.logo,
-  tabs: ['Races', 'Standings'],
-  attribution: 'ESPN',
+  tabs: ['Races', 'Calendar', 'Standings'],
+  attribution: 'OpenF1 and ESPN',
   accent: '#E10600',
 }
 
@@ -175,6 +176,7 @@ const TAB_ICONS = {
   Events: Swords,
   Rankings: ListOrdered,
   Races: Flag,
+  Calendar: CalendarDays,
 }
 
 // A modal is opened with the match object that was clicked, which is a
@@ -505,7 +507,9 @@ function UfcDashboard({ onHome }) {
 function F1Dashboard({ onHome }) {
   const [tab, setTab] = useState('Races')
   const [selectedRace, setSelectedRace] = useState(null)
-  const { matches, standings, standingsError, loading, error, lastFetched, isStale, isLiveMode, refresh } = useF1Data()
+  const { matches, standings, standingsError, loading, scheduleLoaded, error, lastFetched, isStale, isLiveMode, refresh } = useF1Data()
+  // Nothing to show yet, but the rest of the season is still on its way.
+  const schedulePending = loading || (!scheduleLoaded && !matches?.matches?.length)
 
   return (
     <div className={`app${isStale ? ' app--stale' : ''}`} style={{ '--league-accent': F1_LEAGUE.accent }}>
@@ -538,7 +542,7 @@ function F1Dashboard({ onHome }) {
           </div>
         )}
 
-        {loading && !matches && (
+        {schedulePending && !matches?.matches?.length && !error && !STANDINGS_TABS.includes(tab) && (
           <div className="loading-state">
             <div className="spinner" />
             <p>Loading {F1_LEAGUE.name} data…</p>
@@ -556,8 +560,12 @@ function F1Dashboard({ onHome }) {
           <p className="empty-state" role="status">Standings are unavailable right now — they&apos;ll appear as soon as the server responds.</p>
         )}
 
-        {!loading && matches && tab === 'Races' && (
-          <RaceSection matches={matches} onSelectMatch={setSelectedRace} />
+        {!schedulePending && matches && tab === 'Races' && (
+          <RaceSection matches={matches} onSelectMatch={setSelectedRace} onOpenCalendar={() => setTab('Calendar')} />
+        )}
+
+        {!schedulePending && matches && tab === 'Calendar' && (
+          <F1Calendar matches={matches} onSelectMatch={setSelectedRace} />
         )}
 
         {!loading && standings && tab === 'Standings' && (

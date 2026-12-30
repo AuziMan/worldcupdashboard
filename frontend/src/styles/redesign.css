@@ -3706,3 +3706,297 @@ body.team-roster-active .app {
   color: var(--ds-color-text-primary);
   border-color: var(--ds-color-brand);
 }
+
+/* ── F1: next race countdown + season calendar ─────────────── */
+.next-race {
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 2.5rem;
+  padding: clamp(1.25rem, 4vw, 2.25rem);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--league-accent) 14%, var(--ds-color-bg-surface)), var(--ds-color-bg-surface) 65%);
+  border: 1px solid var(--ds-color-border-default);
+  border-radius: var(--ds-radius-xl);
+}
+
+.next-race-track {
+  position: absolute;
+  top: 50%;
+  right: 2%;
+  width: 45%;
+  height: 90%;
+  object-fit: contain;
+  transform: translateY(-50%);
+  opacity: 0.16;
+  filter: brightness(0);
+  pointer-events: none;
+}
+
+[data-theme="dark"] .next-race-track {
+  opacity: 0.26;
+  filter: brightness(0) invert(1);
+}
+
+.next-race-body {
+  position: relative;
+}
+
+.next-race-meta,
+.next-race-time,
+.f1-calendar-head p {
+  color: var(--ds-color-text-secondary);
+  font-size: 0.85rem;
+}
+
+.next-race-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.next-race-title {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin: 0.4rem 0 1.1rem;
+  color: var(--ds-color-text-primary);
+  font-size: clamp(1.5rem, 4vw, 2.4rem);
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.next-race-countdown {
+  display: flex;
+  gap: clamp(1.25rem, 4vw, 2.25rem);
+  margin: 0 0 1rem;
+}
+
+.next-race-countdown div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.next-race-countdown dd {
+  margin: 0;
+  color: var(--ds-color-text-primary);
+  font-size: clamp(2rem, 6vw, 3.25rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.next-race-countdown dt {
+  margin-top: 0.3rem;
+  color: var(--ds-color-text-secondary);
+  font-size: 0.75rem;
+}
+
+.next-race-live {
+  margin-bottom: 0.75rem;
+  color: var(--ds-color-text-primary);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.next-race-session,
+.f1-calendar-link,
+.f1-season-switch button {
+  min-height: 2.5rem;
+  padding: 0.5rem 0.9rem;
+  color: var(--ds-color-text-primary);
+  background: var(--ds-color-bg-surface);
+  border: 1px solid var(--ds-color-border-default);
+  border-radius: var(--ds-radius-full);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.next-race-session {
+  margin-top: 1rem;
+}
+
+.next-race-session:hover,
+.f1-calendar-link:hover,
+.f1-season-switch button:hover {
+  border-color: var(--league-accent);
+}
+
+.f1-calendar-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.f1-calendar-link svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.sprint-badge {
+  padding: 0.15rem 0.5rem;
+  color: var(--ds-color-text-primary);
+  background: color-mix(in srgb, var(--league-accent) 18%, transparent);
+  border-radius: var(--ds-radius-full);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.f1-calendar-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.f1-calendar-head .section-title {
+  margin: 0 0 0.5rem;
+}
+
+.f1-season-switch {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.f1-season-switch button[aria-pressed="true"] {
+  color: #fff;
+  background: var(--league-accent);
+  border-color: var(--league-accent);
+}
+
+.f1-weekend-list,
+.f1-weekend-sessions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.f1-weekend-list {
+  margin-bottom: 1.5rem;
+}
+
+.f1-weekend {
+  border-bottom: 1px solid var(--ds-color-border-subtle);
+}
+
+.f1-weekend summary {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.5rem;
+  padding: 0.5rem 0.25rem;
+  color: var(--ds-color-text-primary);
+  list-style: none;
+  cursor: pointer;
+}
+
+.f1-weekend summary::-webkit-details-marker {
+  display: none;
+}
+
+.f1-weekend-round {
+  flex: 0 0 2rem;
+  color: var(--ds-color-text-secondary);
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.f1-weekend-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+}
+
+.f1-weekend-name small {
+  display: block;
+  color: var(--ds-color-text-secondary);
+  font-size: 0.76rem;
+  font-weight: 500;
+}
+
+.f1-weekend--cancelled .f1-weekend-name {
+  color: var(--ds-color-text-secondary);
+  text-decoration: line-through;
+}
+
+.f1-weekend-status {
+  color: var(--ds-color-text-secondary);
+  font-size: 0.75rem;
+}
+
+.f1-weekend-status--on {
+  color: var(--ds-color-text-primary);
+  font-weight: 700;
+}
+
+.f1-weekend-dates {
+  flex: 0 0 7rem;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.f1-weekend-chevron {
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  color: var(--ds-color-text-secondary);
+}
+
+.f1-weekend[open] .f1-weekend-chevron {
+  transform: rotate(180deg);
+}
+
+.f1-weekend-sessions {
+  padding: 0 0 0.75rem 2.75rem;
+}
+
+.f1-weekend-sessions button {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.6rem;
+  color: var(--ds-color-text-primary);
+  background: transparent;
+  border: 0;
+  border-radius: var(--ds-radius-sm, 0.4rem);
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.f1-weekend-sessions button:hover {
+  background: color-mix(in srgb, var(--league-accent) 10%, transparent);
+}
+
+.f1-weekend-sessions time {
+  color: var(--ds-color-text-secondary);
+}
+
+@media (max-width: 640px) {
+  .f1-weekend summary {
+    gap: 0.5rem;
+  }
+
+  .f1-weekend-round {
+    flex-basis: 1.6rem;
+  }
+
+  .f1-weekend-status:not(.f1-weekend-status--on) {
+    display: none;
+  }
+
+  .f1-weekend-dates {
+    flex-basis: auto;
+    font-size: 0.78rem;
+  }
+
+  .f1-weekend-sessions {
+    padding-left: 0;
+  }
+}

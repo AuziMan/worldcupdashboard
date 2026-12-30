@@ -66,7 +66,7 @@ function StandingsTable({ group }) {
 }
 
 export default function F1StandingsView({ standings }) {
-  const groups = standings?.standings
+  const groups = standings?.standings?.filter(g => g.table.length > 0)
 
   if (!groups?.length) {
     return <p className="empty-state">Standings will appear once the season is underway.</p>
@@ -74,7 +74,7 @@ export default function F1StandingsView({ standings }) {
 
   return (
     <div className="standings-section">
-      <h2 className="section-title">Championship Standings</h2>
+      <h2 className="section-title">{groups[0].season} Championship Standings</h2>
       <div className="standings-grid">
         {groups.map((g, i) => (
           <StandingsTable key={i} group={g} />
