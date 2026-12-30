@@ -8,7 +8,7 @@ import { isLiveStatus } from './matchFormat'
 // HOME_LEAGUES in backend/config.py.
 export const LEAGUE_SPORT = {
   epl: 'soccer', laliga: 'soccer', ucl: 'soccer', mls: 'soccer', mlb: 'mlb', nba: 'nba', nfl: 'nfl',
-  ncaaf: 'ncaaf', ncaam: 'ncaam', ufc: 'ufc', f1: 'f1',
+  nhl: 'nhl', ncaaf: 'ncaaf', ncaam: 'ncaam', ufc: 'ufc', f1: 'f1',
 }
 
 const STORAGE_KEY = 'gamefold-home-v1'

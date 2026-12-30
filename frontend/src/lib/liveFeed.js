@@ -7,13 +7,14 @@ import { isLiveStatus, estimateSoccerMinute, effectiveStatus, formatEstimatedMin
 //     labelLeft, labelRight, imageLeft, imageRight, scoreText, statusText }
 // labelRight/imageRight are null for F1 (one session, no "away" side) —
 // that's the only conditional renderers need (paired vs. single-entity).
-// UFC adds winner ('left' | 'right' | null) and resultText (method of victory).
+// resultText is UFC's method of victory, or NHL's OT/SO. UFC adds winner
+// ('left' | 'right' | null).
 // home/away are null for UFC/F1: there's no team to favorite.
 
 const LEAGUE_LABELS = { epl: 'EPL', laliga: 'La Liga', ucl: 'UCL', mls: 'MLS' }
 
 export function adaptStandardMatch(match, sportKey, leagueKey) {
-  const { id, utcDate, homeTeam, awayTeam, score, minute, period } = match
+  const { id, utcDate, homeTeam, awayTeam, score, minute, period, decidedIn } = match
   const status = effectiveStatus(match, leagueKey)
   const kickoff = new Date(utcDate)
   const live = isLiveStatus(status)
@@ -49,6 +50,8 @@ export function adaptStandardMatch(match, sportKey, leagueKey) {
     imageRight: awayTeam?.crest || null,
     scoreText: live && hasScore ? `${homeScore}–${awayScore}` : null,
     statusText: live ? (period || elapsedText) : null,
+    // How an overtime game ended (NHL), shown beside the final score.
+    resultText: isFinal ? decidedIn ?? null : null,
   }
 }
 

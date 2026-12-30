@@ -28,6 +28,7 @@ function mergeMatches(prev, next) {
       // Knockout games are listed as TBD until the draw fills in the teams.
       old.homeTeam?.id === m.homeTeam?.id &&
       old.awayTeam?.id === m.awayTeam?.id &&
+      old.period === m.period &&
       old.score?.fullTime?.home === m.score?.fullTime?.home &&
       old.score?.fullTime?.away === m.score?.fullTime?.away &&
       old.score?.halfTime?.home === m.score?.halfTime?.home &&

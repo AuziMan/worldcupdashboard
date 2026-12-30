@@ -25,6 +25,12 @@ export const SPORTS = {
     logo: 'https://a.espncdn.com/i/teamlogos/leagues/500/nfl.png',
     accent: '#013369',
   },
+  nhl: {
+    label: 'NHL',
+    detail: 'Live now',
+    logo: 'https://a.espncdn.com/i/teamlogos/leagues/500/nhl.png',
+    accent: '#0B6E99',
+  },
   ncaaf: {
     label: 'NCAAF',
     detail: 'Live now',

@@ -50,7 +50,7 @@ CACHE_MAX_STALE_LIVE = timedelta(minutes=2)
 
 # --- Homepage (home.py, refresher.py) ---
 # Leagues on the homepage (wc is dormant until WC 2030 fixtures exist).
-HOME_LEAGUES = ("epl", "laliga", "ucl", "mls", "mlb", "nba", "nfl", "ncaaf", "ncaam", "ufc", "f1")
+HOME_LEAGUES = ("epl", "laliga", "ucl", "mls", "mlb", "nba", "nfl", "nhl", "ncaaf", "ncaam", "ufc", "f1")
 # How often the background refresher re-fetches each slice, in refresh order.
 HOME_REFRESH = {
     "today": timedelta(seconds=60),

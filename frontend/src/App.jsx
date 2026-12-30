@@ -122,6 +122,16 @@ const NFL_LEAGUE = {
   accent: '#013369',
 }
 
+const NHL_LEAGUE = {
+  label: 'NHL',
+  name: 'National Hockey League',
+  subtitle: 'USA · Canada',
+  logo: SPORTS.nhl.logo,
+  tabs: ['Matches', 'Teams', 'Standings'],
+  attribution: 'ESPN',
+  accent: SPORTS.nhl.accent,
+}
+
 const NCAAF_LEAGUE = {
   label: 'NCAAF',
   name: 'NCAA Football',
@@ -589,7 +599,7 @@ function F1Dashboard({ onHome }) {
 
 function sportFromHash() {
   const value = window.location.hash.slice(1)
-  return ['soccer', 'mlb', 'nba', 'nfl', 'ncaaf', 'ncaam', 'ufc', 'f1'].includes(value) ? value : null
+  return ['soccer', 'mlb', 'nba', 'nfl', 'nhl', 'ncaaf', 'ncaam', 'ufc', 'f1'].includes(value) ? value : null
 }
 
 export default function App() {
@@ -625,6 +635,7 @@ export default function App() {
   if (sport === 'mlb') return <SingleSportDashboard leagueKey="mlb" config={MLB_LEAGUE} onHome={goHome} />
   if (sport === 'nba') return <SingleSportDashboard leagueKey="nba" config={NBA_LEAGUE} onHome={goHome} />
   if (sport === 'nfl') return <SingleSportDashboard leagueKey="nfl" config={NFL_LEAGUE} onHome={goHome} />
+  if (sport === 'nhl') return <SingleSportDashboard leagueKey="nhl" config={NHL_LEAGUE} onHome={goHome} />
   if (sport === 'ncaaf') return <SingleSportDashboard leagueKey="ncaaf" config={NCAAF_LEAGUE} onHome={goHome} />
   if (sport === 'ncaam') return <SingleSportDashboard leagueKey="ncaam" config={NCAAM_LEAGUE} onHome={goHome} />
   if (sport === 'ufc') return <UfcDashboard onHome={goHome} />

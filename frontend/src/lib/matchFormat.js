@@ -9,7 +9,12 @@ export function isLiveStatus(status) {
 // finished. Backend caching has its own staleness ceiling (backend/cache.py);
 // this guards what the browser is still holding or what upstream never
 // updated.
-const MAX_LIVE_HOURS = { default: 4, mlb: 7, nfl: 6, ncaaf: 6 }
+const MAX_LIVE_HOURS = { default: 4, mlb: 7, nfl: 6, ncaaf: 6, nhl: 7 }
+
+// "Final", or "Final/OT" / "Final/SO" for a game that needed extra time (NHL).
+export function finalLabel(match) {
+  return match.decidedIn ? `Final/${match.decidedIn}` : 'Final'
+}
 
 export function effectiveStatus(match, leagueKey) {
   if (!isLiveStatus(match.status)) return match.status

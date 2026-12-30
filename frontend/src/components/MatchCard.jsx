@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import { getTeamColor } from '@/lib/teamColors'
-import { effectiveStatus, isLiveStatus, estimateSoccerMinute, formatEstimatedMinute, formatStartingSoonTime } from '@/lib/matchFormat'
+import { effectiveStatus, finalLabel, isLiveStatus, estimateSoccerMinute, formatEstimatedMinute, formatStartingSoonTime } from '@/lib/matchFormat'
 import { useSpoilers } from '@/providers/SpoilerProvider'
 import FavoriteStar from './FavoriteStar'
 
@@ -72,9 +72,10 @@ function MatchCard({ match, onClick, showProgress = true, league }) {
     ? Math.min((elapsedMinutes / 115) * 100, 100)
     : null
 
-  const statusLabel = STATUS_LABELS[status] || status
   const startingSoonTime = isPending ? formatStartingSoonTime(kickoff) : null
   const spoilerHidden = isScoreHidden(match)
+  // "Final/OT" would give away how close it was.
+  const statusLabel = status === 'FINISHED' && !spoilerHidden ? finalLabel(match) : STATUS_LABELS[status] || status
   const teamGradient = {
     '--team-home-color': getTeamColor(homeTeam),
     '--team-away-color': getTeamColor(awayTeam),
