@@ -8,6 +8,7 @@ import AdminPanel from './components/AdminPanel'
 import BracketView from './components/BracketView'
 import ChampionsLeagueBracket from './components/ChampionsLeagueBracket'
 import MarchMadnessBracket from './components/MarchMadnessBracket'
+import CfpBracket from './components/CfpBracket'
 import NflPlayoffs from './components/NflPlayoffs'
 import { hasPlayoffStatus } from './lib/nflPlayoffPicture'
 import HomePage from './components/HomePage'
@@ -26,6 +27,7 @@ import { useLiveLeagues } from './hooks/useLiveLeagues'
 import { CalendarDays, Flag, GitFork, ListOrdered, Swords, Table2, UsersRound } from 'lucide-react'
 import Seo from './components/Seo'
 import { currentSeasonOnly, hasKnockout } from './lib/uclBracket'
+import { hasCfpBracket } from './lib/cfpBracket'
 import { SPORTS } from './lib/sports'
 import './App.css'
 import './styles/redesign.css'
@@ -124,7 +126,9 @@ const NCAAF_LEAGUE = {
   name: 'NCAA Football',
   subtitle: 'FBS · USA',
   logo: SPORTS.ncaaf.logo,
-  tabs: ['Matches', 'Teams', 'Standings'],
+  // 'Bracket' (College Football Playoff) only shows while hasCfpBracket() —
+  // from the field being set until the first-round games age out.
+  tabs: ['Matches', 'Teams', 'Standings', 'Bracket'],
   attribution: 'ESPN',
   accent: '#8B2323',
 }
@@ -330,7 +334,9 @@ function SingleSportDashboard({ leagueKey, config, onHome }) {
   const { matches, standings, standingsError, loading, error, lastFetched, isStale, isLiveMode, refresh } = useLeagueData(leagueKey)
   // A Bracket tab only exists while the data has tournament/playoff games (the
   // backend tags them with a `stage`); if it disappears, fall back to Matches.
-  const hasBracket = Boolean(matches?.matches?.some(m => m.stage))
+  const hasBracket = leagueKey === 'ncaaf'
+    ? hasCfpBracket(matches)
+    : Boolean(matches?.matches?.some(m => m.stage))
   // NFL's Playoffs tab also covers the run-in (who's in/out, key games), so it
   // appears as soon as ESPN reports any clinch/elimination status.
   const optionalTabs = { Bracket: hasBracket, Playoffs: hasBracket || hasPlayoffStatus(standings) }
@@ -395,7 +401,9 @@ function SingleSportDashboard({ leagueKey, config, onHome }) {
         )}
 
         {!loading && matches && tab === 'Bracket' && (
-          <MarchMadnessBracket matches={matches} onSelectMatch={setSelectedMatch} />
+          leagueKey === 'ncaaf'
+            ? <CfpBracket matches={matches} onSelectMatch={setSelectedMatch} />
+            : <MarchMadnessBracket matches={matches} onSelectMatch={setSelectedMatch} />
         )}
 
         {!loading && matches && standings && tab === 'Playoffs' && (

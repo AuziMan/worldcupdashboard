@@ -191,6 +191,36 @@ def _nfl_playoff_round(comp: dict) -> tuple[str, str | None] | None:
     return None
 
 
+_CFP_ROUND_RE = re.compile(
+    r"^College Football Playoff (First Round|Quarterfinal|Semifinal|National Championship)\b"
+)
+_CFP_STAGES = {
+    "First Round": "CFP_FIRST_ROUND",
+    "Quarterfinal": "CFP_QUARTERFINAL",
+    "Semifinal": "CFP_SEMIFINAL",
+    "National Championship": "CFP_CHAMPIONSHIP",
+}
+# Quarterfinals and semifinals are played at these six bowls. Matching the bowl
+# itself drops the sponsor wording around it ("... at the Rose Bowl Game Pres.
+# by Prudential"), which changes from year to year.
+_CFP_BOWL_RE = re.compile(r"\b(Cotton|Fiesta|Orange|Peach|Rose|Sugar) Bowl\b")
+
+
+def _cfp_round(comp: dict) -> tuple[str, str | None] | None:
+    """(stage, bowl) if this competition is a College Football Playoff game,
+    else None. The other bowls and the FCS Championship share the postseason
+    (and this scoreboard) but aren't part of the bracket, so they're
+    deliberately not matched. `bowl` is None for the first round (played on
+    campus) and the championship."""
+    for note in comp.get("notes") or []:
+        headline = note.get("headline") or ""
+        m = _CFP_ROUND_RE.match(headline)
+        if m:
+            bowl = _CFP_BOWL_RE.search(headline)
+            return _CFP_STAGES[m.group(1)], bowl.group(0) if bowl else None
+    return None
+
+
 def _is_placeholder_team(team: dict) -> bool:
     """ESPN lists future playoff rounds ahead of time with negative-id "TBD"
     teams. Such a team is a slot, not a team."""
@@ -265,6 +295,7 @@ def matches(
     groups: str | None = None,
     curated_rank: bool = False,
     nfl_playoffs: bool = False,
+    cfp: bool = False,
 ) -> dict:
     """`groups` is ESPN's scoreboard group filter (college basketball needs
     "50" = all of Division I); `curated_rank` copies each competitor's AP
@@ -273,7 +304,9 @@ def matches(
     "stage"/"group" (round/region) and each team's "seed" — see
     _ncaa_tournament_round(). `nfl_playoffs` likewise sets "stage"/"group"
     (round/conference) for NFL playoff games — see _nfl_playoff_round(); seeds
-    aren't in the scoreboard, so nfl_matches() adds them afterwards."""
+    aren't in the scoreboard, so nfl_matches() adds them afterwards. `cfp` sets
+    "stage" (round), "bowl" and each team's "seed" (1-12) for College Football
+    Playoff games — see _cfp_round()."""
     cfg = ESPN_SPORTS[sport]
     now = datetime.now(timezone.utc)
     # The scoreboard endpoint used to take one `dates=start-end` range query
@@ -353,6 +386,9 @@ def matches(
         # future round — if it counted as a real game the app would think the
         # playoffs had started (hiding the run-in view, showing an empty
         # bracket). One real team is kept: it means the round before finished.
+        # (CFP games aren't dropped: their dates and bowls are fixed in advance
+        # and worth showing, and the frontend waits for a real team before
+        # showing the bracket — see frontend/src/lib/cfpBracket.js.)
         if (
             (curated_rank and _ncaa_tournament_round(comp))
             or (nfl_playoffs and _nfl_playoff_round(comp))
@@ -374,18 +410,29 @@ def matches(
                 elif isinstance(current, int) and 1 <= current <= 25:
                     side_team["rank"] = current
 
-        results.append({
+        cfp_game = _cfp_round(comp) if cfp else None
+        if cfp_game:
+            # In a CFP game ESPN's curatedRank is the team's playoff seed.
+            for side_team, side in ((home_team, home), (away_team, away)):
+                current = (side.get("curatedRank") or {}).get("current")
+                if isinstance(current, int) and 1 <= current <= 12:
+                    side_team["seed"] = current
+
+        result = {
             "id": event.get("id"),
             "utcDate": event.get("date"),
             "status": status,
             "minute": _minute(raw_status) if status == "IN_PLAY" and not is_quarter_sport else None,
             "period": _quarter_clock(raw_status, halves=code == COLLEGE_BASKETBALL_CODE) if status == "IN_PLAY" and is_quarter_sport else None,
-            "stage": (tourney or playoff or (None, None))[0],
+            "stage": (tourney or playoff or cfp_game or (None, None))[0],
             "group": (tourney or playoff or (None, None))[1],
             "homeTeam": home_team,
             "awayTeam": away_team,
             "score": {"fullTime": {"home": score(home), "away": score(away)}},
-        })
+        }
+        if cfp_game and cfp_game[1]:
+            result["bowl"] = cfp_game[1]
+        results.append(result)
 
     # A failed day is dropped rather than failing the whole fetch, but the
     # response is flagged so cache.py re-tries it soon instead of holding the
@@ -658,7 +705,7 @@ def college_football_matches(scope: str = "all") -> dict:
     and college_football_teams() do, extended to the scoreboard. Lives here
     rather than in matches() itself since no other sport it's shared with
     (soccer/basketball/NFL) has a comparable national ranking to attach."""
-    data = matches("football", "college-football", scope=scope)
+    data = matches("football", "college-football", scope=scope, cfp=True)
     ap_ranks = _college_football_ap_ranks()
     if ap_ranks:
         for event in data["matches"]:

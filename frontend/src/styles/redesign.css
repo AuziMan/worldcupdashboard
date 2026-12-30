@@ -2537,6 +2537,18 @@ body.team-roster-active .app {
   color: var(--ds-color-text-tertiary);
 }
 
+/* Bowl label makes these cards tall enough to touch without a margin */
+.bracket-region--cfp .bracket-slot .bm {
+  margin-block: 0.4rem;
+}
+
+.bm-bowl {
+  padding-bottom: 0.25rem;
+  color: var(--ds-color-text-tertiary);
+  font-size: 0.67rem;
+  font-weight: 700;
+}
+
 .bm-spoiler-reveal {
   display: block;
   margin: 0.4rem auto 0.55rem;
