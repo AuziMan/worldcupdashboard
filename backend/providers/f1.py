@@ -25,6 +25,7 @@ consistently-populated headshot per driver instead, joined on by name.
 
 import requests
 
+from providers import http
 from providers import openf1 as openf1_provider
 
 ESPN_F1_STANDINGS_URL = "https://site.api.espn.com/apis/v2/sports/racing/f1/standings"
@@ -83,6 +84,10 @@ def standings() -> dict:
                 }
             table.append(row)
         table.sort(key=lambda row: row["position"])
-        groups.append({"group": child.get("name"), "table": table})
+        groups.append({
+            "group": child.get("name"),
+            "season": (child.get("standings") or {}).get("season"),
+            "table": table,
+        })
 
     return {"standings": groups}

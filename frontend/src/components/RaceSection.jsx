@@ -1,7 +1,9 @@
 import { useState } from 'react'
-import { Search, X } from 'lucide-react'
+import { CalendarDays, Search, X } from 'lucide-react'
+import NextRace from './NextRace'
 import SessionCard from './SessionCard'
 import { Tooltip } from './ui/Tooltip'
+import { groupByMeeting, meetingEndDate, meetingStatus } from '@/lib/f1Schedule'
 
 // Driver-level search isn't possible here anymore — the schedule list is
 // intentionally lightweight (no eagerly-fetched driver/result data, see
@@ -14,37 +16,6 @@ function matchesQuery(session, query) {
     session.country?.toLowerCase().includes(q) ||
     session.session?.toLowerCase().includes(q)
   )
-}
-
-function groupByMeeting(sessions) {
-  const groups = new Map()
-  for (const s of sessions) {
-    if (!groups.has(s.meetingKey)) {
-      groups.set(s.meetingKey, {
-        meetingKey: s.meetingKey,
-        meetingName: s.meetingName,
-        location: s.location,
-        country: s.country,
-        countryFlag: s.countryFlag,
-        sessions: [],
-      })
-    }
-    groups.get(s.meetingKey).sessions.push(s)
-  }
-  for (const group of groups.values()) {
-    group.sessions.sort((a, b) => new Date(a.utcDate) - new Date(b.utcDate))
-  }
-  return [...groups.values()]
-}
-
-function meetingStatus(group) {
-  if (group.sessions.some(s => s.status === 'IN_PLAY')) return 'live'
-  if (group.sessions.every(s => s.status === 'FINISHED' || s.status === 'CANCELLED')) return 'finished'
-  return 'upcoming'
-}
-
-function meetingEndDate(group) {
-  return new Date(Math.max(...group.sessions.map(s => new Date(s.utcDate))))
 }
 
 function MeetingGroup({ group, onSelectMatch }) {
@@ -65,8 +36,10 @@ function MeetingGroup({ group, onSelectMatch }) {
 }
 
 const RECENT_WINDOW_DAYS = 14
+// The rest of the season is on the Calendar tab.
+const UPCOMING_LIMIT = 3
 
-export default function RaceSection({ matches, onSelectMatch }) {
+export default function RaceSection({ matches, onSelectMatch, onOpenCalendar }) {
   const [query, setQuery] = useState('')
 
   if (!matches?.matches?.length) {
@@ -82,7 +55,7 @@ export default function RaceSection({ matches, onSelectMatch }) {
     .filter(g => meetingStatus(g) === 'upcoming')
     .sort((a, b) => meetingEndDate(a) - meetingEndDate(b))
 
-  const finished = groups.filter(g => meetingStatus(g) === 'finished')
+  const finished = groups.filter(g => ['finished', 'cancelled'].includes(meetingStatus(g)))
   const now = new Date()
   const recentWindowStart = new Date(now - RECENT_WINDOW_DAYS * 24 * 60 * 60 * 1000)
   const recent = finished
@@ -92,10 +65,20 @@ export default function RaceSection({ matches, onSelectMatch }) {
     .filter(g => meetingEndDate(g) < recentWindowStart)
     .sort((a, b) => meetingEndDate(b) - meetingEndDate(a))
 
+  const upcomingShown = query ? upcoming : upcoming.slice(0, UPCOMING_LIMIT)
+  // Around the new year two seasons are loaded, so past races are labelled
+  // by season rather than all being "this season".
+  const earlierBySeason = new Map()
+  for (const g of earlier) {
+    earlierBySeason.set(g.season, [...(earlierBySeason.get(g.season) ?? []), g])
+  }
+
   const noResults = query && groups.length === 0
 
   return (
     <div className="match-section">
+      {!query && <NextRace matches={matches} onSelectMatch={onSelectMatch} />}
+
       <div className="match-filter">
         <Search className="match-filter-icon" aria-hidden="true" />
         <input
@@ -129,7 +112,13 @@ export default function RaceSection({ matches, onSelectMatch }) {
       {upcoming.length > 0 && (
         <section>
           <h2 className="section-title">Upcoming Race Weekends</h2>
-          {upcoming.map(g => <MeetingGroup key={g.meetingKey} group={g} onSelectMatch={onSelectMatch} />)}
+          {upcomingShown.map(g => <MeetingGroup key={g.meetingKey} group={g} onSelectMatch={onSelectMatch} />)}
+          {upcomingShown.length < upcoming.length && (
+            <button className="f1-calendar-link" onClick={onOpenCalendar}>
+              <CalendarDays aria-hidden="true" />
+              See all {upcoming.length} upcoming race weekends
+            </button>
+          )}
         </section>
       )}
 
@@ -140,12 +129,12 @@ export default function RaceSection({ matches, onSelectMatch }) {
         </section>
       )}
 
-      {earlier.length > 0 && (
-        <section>
-          <h2 className="section-title">Earlier This Season</h2>
-          {earlier.map(g => <MeetingGroup key={g.meetingKey} group={g} onSelectMatch={onSelectMatch} />)}
+      {[...earlierBySeason].map(([season, seasonGroups]) => (
+        <section key={season}>
+          <h2 className="section-title">{season} Results</h2>
+          {seasonGroups.map(g => <MeetingGroup key={g.meetingKey} group={g} onSelectMatch={onSelectMatch} />)}
         </section>
-      )}
+      ))}
     </div>
   )
 }

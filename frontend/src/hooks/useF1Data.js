@@ -11,7 +11,7 @@ function hasLiveSessions(matchData) {
   return matchData?.matches?.some(m => m.status === 'IN_PLAY') ?? false
 }
 
-// Preserve JS reference identity for sessions whose status hasn't changed,
+// Preserve JS reference identity for sessions whose status and times haven't changed,
 // so React.memo on SessionCard can skip re-renders.
 function mergeSessions(prev, next) {
   if (!prev?.matches) return next
@@ -19,7 +19,7 @@ function mergeSessions(prev, next) {
   let changed = false
   const merged = next.matches.map(m => {
     const old = prevById.get(m.id)
-    if (old && old.status === m.status) return old
+    if (old && old.status === m.status && old.utcDate === m.utcDate && old.endDate === m.endDate) return old
     changed = true
     return m
   })
@@ -39,6 +39,9 @@ export function useF1Data() {
   const [matches, setMatches] = useState(null)
   const [standings, setStandings] = useState(null)
   const [loading, setLoading] = useState(true)
+  // Today's sessions land first and are usually none; until the full schedule
+  // has been tried, an empty list doesn't mean there are no races.
+  const [scheduleLoaded, setScheduleLoaded] = useState(false)
   const [error, setError] = useState(null)
   const [standingsError, setStandingsError] = useState(null)
   const [lastFetched, setLastFetched] = useState(null)
@@ -74,7 +77,10 @@ export function useF1Data() {
         },
         full ? FULL_STAGES : POLL_STAGES
       )
-      if (full) fullyLoadedRef.current = complete
+      if (full) {
+        fullyLoadedRef.current = complete
+        setScheduleLoaded(true)
+      }
     } catch (err) {
       setError(err.message)
     } finally {
@@ -101,5 +107,5 @@ export function useF1Data() {
 
   useRefetchOnVisible(useCallback(() => load(false), [load]))
 
-  return { matches, standings, standingsError, loading, error, lastFetched, isStale, isLiveMode, refresh: () => load(true) }
+  return { matches, standings, standingsError, loading, scheduleLoaded, error, lastFetched, isStale, isLiveMode, refresh: () => load(true) }
 }
