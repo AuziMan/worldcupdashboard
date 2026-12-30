@@ -58,6 +58,7 @@ function BracketMatch({ match, onClick }) {
       }}
     >
       {isLive && <div className="bm-live-badge">LIVE</div>}
+      {match.bowl && <div className="bm-bowl">{match.bowl}</div>}
       <TeamRow team={homeTeam} score={homeScore} isWinner={!spoilerHidden && homeWins} />
       <div className="bm-divider" />
       <TeamRow team={awayTeam} score={awayScore} isWinner={!spoilerHidden && awayWins} />
