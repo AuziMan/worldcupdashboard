@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import { useSpoilers } from '@/providers/SpoilerProvider'
 import { getTeamColor } from '@/lib/teamColors'
+import { finalLabel } from '@/lib/matchFormat'
 
 const API_BASE = import.meta.env.VITE_API_URL || ''
 
@@ -147,7 +148,7 @@ export default function MatchModal({ match, league, onClose }) {
             )}
             <div className="modal-status-row">
               <span className={`modal-badge ${isLive ? 'modal-badge--live' : ''}`}>
-                {status === 'IN_PLAY' ? 'Live' : status === 'PAUSED' ? 'Half Time' : status === 'FINISHED' ? 'Final' : 'Upcoming'}
+                {status === 'IN_PLAY' ? 'Live' : status === 'PAUSED' ? 'Half Time' : status === 'FINISHED' ? (spoilerHidden ? 'Final' : finalLabel(match)) : 'Upcoming'}
               </span>
               {isLive && period && <span className="modal-badge modal-badge--live">{period}</span>}
             </div>

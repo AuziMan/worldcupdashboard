@@ -4,9 +4,9 @@ to the sport-specific module that knows how to fetch it — each sport module
 owns its own LEAGUES sub-dict; this just merges them for lookup.
 """
 
-from sports import f1, mlb, nba, ncaaf, ncaam, nfl, soccer, ufc
+from sports import f1, mlb, nba, ncaaf, ncaam, nfl, nhl, soccer, ufc
 
-_MODULES = [soccer, nba, nfl, ncaaf, ncaam, mlb, ufc, f1]
+_MODULES = [soccer, nba, nfl, ncaaf, ncaam, mlb, nhl, ufc, f1]
 
 LEAGUE_MODULE = {
     league: module

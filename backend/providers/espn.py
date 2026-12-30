@@ -1,9 +1,9 @@
 """Generic ESPN site-api client — undocumented endpoints that power espn.com.
 No auth, no published rate limit. Sport-aware via ESPN_SPORTS (base URLs +
 the standings rank-stat key, which differs by sport — soccer uses "rank",
-basketball and football use "playoffSeed"). Shared by five sport modules:
+basketball and football use "playoffSeed"). Shared by six sport modules:
 sports/soccer.py (mls), sports/nba.py (nba), sports/nfl.py (nfl),
-sports/ncaaf.py (ncaaf), and sports/ncaam.py (ncaam) — it's one HTTP client
+sports/ncaaf.py (ncaaf), sports/ncaam.py (ncaam), and sports/nhl.py (nhl) — it's one HTTP client
 for several sport families on the same underlying API, not duplicated per sport.
 
 College football (ncaaf) reuses "football"'s ESPN_SPORTS entry with
@@ -46,6 +46,11 @@ ESPN_SPORTS = {
     "football": {
         "base": "https://site.api.espn.com/apis/site/v2/sports/football",
         "standings_base": "https://site.api.espn.com/apis/v2/sports/football",
+        "rank_key": "playoffSeed",
+    },
+    "hockey": {
+        "base": "https://site.api.espn.com/apis/site/v2/sports/hockey",
+        "standings_base": "https://site.api.espn.com/apis/v2/sports/hockey",
         "rank_key": "playoffSeed",
     },
 }
@@ -139,6 +144,32 @@ def _quarter_clock(status: dict, halves: bool = False) -> str | None:
     return f"{label} · {clock}" if clock else label
 
 
+def _hockey_clock(status: dict, playoffs: bool) -> str | None:
+    """Hockey's live status: "P2 · 12:34", "End P1" at an intermission, "OT ·
+    3:10", "SO". A tied regular-season game goes to one overtime (period 4)
+    then a shootout (5); playoff games just keep playing overtimes."""
+    period = status.get("period")
+    if not period:
+        return None
+    if period == 5 and not playoffs:
+        return "SO"
+    if period <= 3:
+        label = f"P{period}"
+    else:
+        label = "OT" if period == 4 else f"{period - 3}OT"
+    if (status.get("type") or {}).get("name") == "STATUS_END_PERIOD":
+        return f"End {label}"
+    clock = status.get("displayClock")
+    return f"{label} · {clock}" if clock else label
+
+
+def _hockey_decided_in(status_type: dict) -> str | None:
+    """"OT"/"2OT"/"SO" for a game that needed extra time, else None — read
+    from ESPN's own "Final/SO" wording."""
+    m = re.match(r"^Final/(\d*OT|SO)$", status_type.get("shortDetail") or "")
+    return m.group(1) if m else None
+
+
 # ESPN's round names for the NCAA men's tournament headline, e.g. "NCAA Men's
 # Basketball Championship - West Region - 1st Round" (the regionless rounds
 # are "... - Final Four" / "... - National Championship"). ESPN's "1st Round"
@@ -229,7 +260,7 @@ def _is_placeholder_team(team: dict) -> bool:
 
 def _slim_event(event: dict) -> dict:
     """Keep only the fields matches() reads. A groups=50 college-basketball
-    day is ~190 KB of JSON, ~91 of them held at once while merging would be
+    day is ~190 KB of JSON (a busy NHL one ~335 KB), ~91 of them held at once while merging would be
     far more memory than Render's free tier has to spare, so each day is
     trimmed to what's needed the moment it arrives."""
     comp = (event.get("competitions") or [{}])[0]
@@ -252,6 +283,7 @@ def _slim_event(event: dict) -> dict:
     return {
         "id": event.get("id"),
         "date": event.get("date"),
+        "season": event.get("season"),
         "competitions": [{
             "status": comp.get("status", {}),
             "competitors": competitors,
@@ -260,7 +292,7 @@ def _slim_event(event: dict) -> dict:
     }
 
 
-def _scoreboard_day(base: str, code: str, date_str: str, groups: str | None = None) -> list | None:
+def _scoreboard_day(base: str, code: str, date_str: str, groups: str | None = None, slim: bool = False) -> list | None:
     # The broken range query this replaced (see matches() below) was observed
     # in production to hang for ~30s from Render's IP before failing, instead
     # of failing fast like it does from other networks — enough to trip
@@ -277,7 +309,7 @@ def _scoreboard_day(base: str, code: str, date_str: str, groups: str | None = No
     except requests.exceptions.RequestException:
         return None  # failed day — callers flag the response as partial
     events = data.get("events", [])
-    return [_slim_event(e) for e in events] if groups else events
+    return [_slim_event(e) for e in events] if groups or slim else events
 
 
 def _day_offsets(scope: str):
@@ -344,7 +376,7 @@ def matches(
     partial = False
     with concurrent.futures.ThreadPoolExecutor(max_workers=10) as pool:
         per_day = pool.map(
-            lambda d: _scoreboard_day(cfg["base"], code, d, groups), date_strs
+            lambda d: _scoreboard_day(cfg["base"], code, d, groups, slim=sport == "hockey"), date_strs
         )
         for events in per_day:
             if events is None:
@@ -381,6 +413,12 @@ def matches(
         # 8:42" — surfaced as `period`, the same field MLB already uses for
         # "Top 5th", so the frontend needs no sport-specific handling.
         is_quarter_sport = sport in ("basketball", "football")
+        is_hockey = sport == "hockey"
+        period = None
+        if status == "IN_PLAY" and is_quarter_sport:
+            period = _quarter_clock(raw_status, halves=code == COLLEGE_BASKETBALL_CODE)
+        elif status == "IN_PLAY" and is_hockey:
+            period = _hockey_clock(raw_status, playoffs=(event.get("season") or {}).get("type") == 3)
 
         # A playoff game with TBD on both sides is just ESPN pre-listing a
         # future round — if it counted as a real game the app would think the
@@ -422,8 +460,8 @@ def matches(
             "id": event.get("id"),
             "utcDate": event.get("date"),
             "status": status,
-            "minute": _minute(raw_status) if status == "IN_PLAY" and not is_quarter_sport else None,
-            "period": _quarter_clock(raw_status, halves=code == COLLEGE_BASKETBALL_CODE) if status == "IN_PLAY" and is_quarter_sport else None,
+            "minute": _minute(raw_status) if status == "IN_PLAY" and not is_quarter_sport and not is_hockey else None,
+            "period": period,
             "stage": (tourney or playoff or cfp_game or (None, None))[0],
             "group": (tourney or playoff or (None, None))[1],
             "homeTeam": home_team,
@@ -432,6 +470,8 @@ def matches(
         }
         if cfp_game and cfp_game[1]:
             result["bowl"] = cfp_game[1]
+        if is_hockey and status == "FINISHED" and _hockey_decided_in(status_type):
+            result["decidedIn"] = _hockey_decided_in(status_type)
         results.append(result)
 
     # A failed day is dropped rather than failing the whole fetch, but the
@@ -644,6 +684,76 @@ def college_football_teams() -> dict:
                     team["rank"] = ap_ranks[team["id"]]
                 seen[team["id"]] = team
     return {"teams": sorted(seen.values(), key=lambda t: t.get("name") or "")}
+
+
+def nhl_standings() -> dict:
+    """NHL standings by division (`level=3`; the default endpoint is
+    conference-level), the way the league's own are read: the top 3 of each
+    division make the playoffs. `losses` is regulation losses only — overtime
+    and shootout losses earn a point and are their own column, so rows carry
+    `overtimeLosses`, which the frontend shows in place of draws."""
+    data = _get(f"{ESPN_SPORTS['hockey']['standings_base']}/nhl/standings?level=3")
+    groups = []
+    for name, entries in _walk_standings_groups(data):
+        rows = []
+        for entry in entries:
+            stats = {s.get("name"): s.get("value") for s in entry.get("stats", [])}
+
+            def stat(key):
+                return int(stats.get(key) or 0)
+
+            rows.append((stat("playoffSeed"), {
+                "team": _team(entry.get("team", {})),
+                "playedGames": stat("gamesPlayed"),
+                "won": stat("wins"),
+                "draw": 0,
+                "lost": stat("losses"),
+                "overtimeLosses": stat("otLosses"),
+                "goalsFor": stat("pointsFor"),
+                "goalsAgainst": stat("pointsAgainst"),
+                "goalDifference": stat("pointDifferential"),
+                "points": stat("points"),
+            }))
+        # playoffSeed is the conference-wide rank, with ESPN's tiebreakers
+        # applied; the place within the division follows from that order.
+        rows.sort(key=lambda r: (r[0] or 99, -r[1]["points"]))
+        table = [{"position": i, **row} for i, (_, row) in enumerate(rows, 1)]
+        groups.append({"group": name, "table": table})
+    return {"standings": groups}
+
+
+def nhl_team_detail(team_id) -> dict:
+    """Hockey's roster is grouped by position ("Centers", "Goalies", ...) like
+    football's is by unit, so team_detail() can't parse it either. It does
+    name the head coach."""
+    data = _get(f"{ESPN_SPORTS['hockey']['base']}/nhl/teams/{team_id}/roster")
+    squad = []
+    for group in data.get("athletes", []):
+        for athlete in group.get("items", []):
+            stats = {}
+            hand = (athlete.get("hand") or {}).get("displayValue")
+            position = (athlete.get("position") or {}).get("displayName")
+            if hand:
+                stats["Catches" if position == "Goaltender" else "Shoots"] = hand
+            years = (athlete.get("experience") or {}).get("years")
+            if years is not None:
+                stats["NHL experience"] = f"{years} yr{'' if years == 1 else 's'}"
+            squad.append({
+                "id": athlete.get("id"),
+                "name": athlete.get("displayName"),
+                "position": position,
+                "photo": (athlete.get("headshot") or {}).get("href"),
+                "jersey": athlete.get("jersey"),
+                "age": athlete.get("age"),
+                "dateOfBirth": athlete.get("dateOfBirth"),
+                "nationality": (athlete.get("birthPlace") or {}).get("country"),
+                "height": athlete.get("displayHeight"),
+                "weight": athlete.get("displayWeight"),
+                "stats": stats,
+            })
+    coach = next(iter(data.get("coach") or []), None)
+    name = " ".join(filter(None, (coach.get("firstName"), coach.get("lastName")))) if coach else None
+    return {"coach": {"name": name} if name else None, "squad": squad}
 
 
 def nfl_standings() -> dict:

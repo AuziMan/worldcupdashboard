@@ -29,6 +29,9 @@ function buildFormMap(allMatches) {
 }
 
 function GroupTable({ group, formMap, highlightTop, league }) {
+  // Hockey has no draws; its overtime losses are a separate column after L.
+  const hasOvertimeLosses = group.table.some(row => row.overtimeLosses != null)
+
   return (
     <div className="group-table">
       <h3 className="group-name">{group.group || 'Table'}</h3>
@@ -39,8 +42,9 @@ function GroupTable({ group, formMap, highlightTop, league }) {
             <th>Team</th>
             <th>P</th>
             <th>W</th>
-            <th>D</th>
+            {!hasOvertimeLosses && <th>D</th>}
             <th>L</th>
+            {hasOvertimeLosses && <th title="Overtime and shootout losses">OTL</th>}
             <th>GF</th>
             <th>GA</th>
             <th>GD</th>
@@ -68,8 +72,9 @@ function GroupTable({ group, formMap, highlightTop, league }) {
               </td>
               <td>{row.playedGames}</td>
               <td>{row.won}</td>
-              <td>{row.draw}</td>
+              {!hasOvertimeLosses && <td>{row.draw}</td>}
               <td>{row.lost}</td>
+              {hasOvertimeLosses && <td>{row.overtimeLosses}</td>}
               <td>{row.goalsFor}</td>
               <td>{row.goalsAgainst}</td>
               <td>{row.goalDifference > 0 ? `+${row.goalDifference}` : row.goalDifference}</td>
